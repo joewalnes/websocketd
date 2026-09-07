@@ -2,11 +2,9 @@ package integration
 
 import (
 	"net/http"
-	"os"
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -60,7 +58,7 @@ func TestPROC013_SessionTeardownKillsProcessGroup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("grandchild pid %q is not a number: %v", bg, err)
 	}
-	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) }) // don't leak it if the test fails
+	t.Cleanup(func() { killPID(pid) }) // don't leak it if the test fails
 
 	ws.Send("hello")
 	ws.ExpectMessage("R:hello")
@@ -73,10 +71,8 @@ func TestPROC013_SessionTeardownKillsProcessGroup(t *testing.T) {
 	// init and gets reaped quickly once killed — a short poll is enough.
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if proc, err := os.FindProcess(pid); err == nil {
-			if err := proc.Signal(syscall.Signal(0)); err != nil {
-				return // gone — teardown reached it
-			}
+		if !processAlive(pid) {
+			return // gone — teardown reached it
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

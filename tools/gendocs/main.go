@@ -277,15 +277,15 @@ func valueHint(name string) string {
 func main() {
 	docs := collectFlagDocs()
 
-	if err := os.WriteFile(manPath, []byte(renderMan(docs)), 0644); err != nil {
+	if err := os.WriteFile(manPath, []byte(renderMan(docs)), 0644); err != nil { // #nosec G306 -- generated documentation, committed to git and installed world-readable; 0600 would be wrong
 		fmt.Fprintf(os.Stderr, "gendocs: writing %s: %s\n", manPath, err)
 		os.Exit(1)
 	}
-	if err := os.MkdirAll(cliFlagsDir, 0755); err != nil {
+	if err := os.MkdirAll(cliFlagsDir, 0755); err != nil { // #nosec G301 -- a docs source directory in the working tree, not a data store
 		fmt.Fprintf(os.Stderr, "gendocs: creating %s: %s\n", cliFlagsDir, err)
 		os.Exit(1)
 	}
-	if err := os.WriteFile(cliFlagsMdPath, []byte(renderCliFlagsMd(docs)), 0644); err != nil {
+	if err := os.WriteFile(cliFlagsMdPath, []byte(renderCliFlagsMd(docs)), 0644); err != nil { // #nosec G306 -- generated documentation, committed to git and served publicly
 		fmt.Fprintf(os.Stderr, "gendocs: writing %s: %s\n", cliFlagsMdPath, err)
 		os.Exit(1)
 	}
@@ -383,10 +383,7 @@ func manEscape(s string) string {
 	return strings.ReplaceAll(s, "--", `\-\-`)
 }
 
-const manHeader = `.\" Manpage for websocketd.
-.\" Contact abc@alexsergeyev.com to correct errors or typos.
-.TH websocketd 1 "9 Jul 2026" "0.5.0" "websocketd man page"
-.SH NAME
+const manHeaderTail = `.SH NAME
 websocketd \- turns any program that uses STDIN/STDOUT into a WebSocket server.
 .SH SYNOPSIS
 websocketd [options] COMMAND [command args]
@@ -434,7 +431,8 @@ BSD license: Run 'websocketd \-\-license' for details.
 // is derived from the live flag definitions.
 func renderMan(docs []flagDoc) string {
 	var b strings.Builder
-	b.WriteString(manHeader)
+	b.WriteString(manTitle("CHANGES"))
+	b.WriteString(manHeaderTail)
 
 	for _, d := range docs {
 		name := manEscape("--" + d.Name)
@@ -519,4 +517,22 @@ func renderCliFlagsMd(docs []flagDoc) string {
 
 	out := strings.TrimRight(b.String(), "\n") + "\n\n"
 	return out + cliFlagsProvenance
+}
+
+// manTitle builds the .TH line. The date and version come from the top
+// "Version X.Y.Z (date)" line of CHANGES rather than being baked into a
+// constant here, because a literal cannot correct itself: before 0.5.0 the
+// man page shipped a date two months stale and nothing in release/README
+// said it had to be edited by hand.
+func manTitle(changesPath string) string {
+	version, date := "unreleased", "unreleased"
+	if b, err := os.ReadFile(changesPath); err == nil {
+		if m := regexp.MustCompile(`^Version ([^ ]+) \(([^)]+)\)`).FindSubmatch(b); m != nil {
+			version, date = string(m[1]), string(m[2])
+		}
+	}
+	return fmt.Sprintf(`.\" Manpage for websocketd.
+.\" Contact abc@alexsergeyev.com to correct errors or typos.
+.TH websocketd 1 "%s" "%s" "websocketd man page"
+`, date, version)
 }

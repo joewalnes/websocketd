@@ -109,11 +109,11 @@ More Features
 *   Includes a built-in [WebSocket developer console](https://websocketd.com/docs/reference/dev-console/) (`--devconsole`) to test and debug your scripts before you've built a JavaScript frontend. Connect, send a frame, and read back what your script wrote to stdout, with no client code. A compact frame list sits beside a detail pane for the selected frame's opcode, size, and pretty/raw/hex payload views, and it works in light or dark.
 
     <p align="center">
-      <img src="website/img/console/console-light.png" alt="websocketd dev console, light theme, split inspector with a frame selected" width="420">
-      <img src="website/img/console/console-dark.png" alt="websocketd dev console, dark theme, split inspector with a frame selected" width="420">
+      <img src="https://websocketd.com/img/console/console-light.png" alt="websocketd dev console, light theme, split inspector with a frame selected" width="420">
+      <img src="https://websocketd.com/img/console/console-dark.png" alt="websocketd dev console, dark theme, split inspector with a frame selected" width="420">
     </p>
 
-    [Watch a short demo](website/img/console/console-demo.mp4) of connect → send → receive.
+    [Watch a short demo](https://websocketd.com/img/console/console-demo.mp4) of connect → send → receive.
 *   [Examples in many programming languages](https://github.com/joewalnes/websocketd/tree/main/examples) are available to help you getting started.
 
 Documentation

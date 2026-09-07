@@ -148,7 +148,7 @@ Never merge on an agent's report. Run this yourself, in a throwaway worktree
 on the agent's branch — never in the shared checkout:
 
 ```bash
-go build ./...
+go build -o /tmp/wsd-verify .   # ./... builds nothing you can run
 go test -count=1 ./...          # -race as well for concurrency changes
 ```
 
@@ -161,9 +161,17 @@ For anything a user would *notice*, also drive the real binary:
 ```bash
 # pick a free port; never a fixed one (see singletons)
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')
-./websocketd --port=$PORT --devconsole ./qa/integration/testcmd echo
+go build -o /tmp/wsd-testcmd ./qa/integration/testcmd   # a source dir, not an executable
+/tmp/wsd-verify --port=$PORT --devconsole /tmp/wsd-testcmd echo
 curl -sS -D- "http://127.0.0.1:$PORT/" | head -40
 ```
+
+Both `-o` steps matter. `go build ./...` compiles and discards, leaving no
+binary; and `./qa/integration/testcmd` is a package directory, so naming it
+as COMMAND fails with `unable to locate specified COMMAND`. The quiet failure
+is worse than either: a stale `./websocketd` left in the tree from an earlier
+build will absorb both mistakes and you will verify six-day-old code. Build to
+a path outside the repo so there is nothing stale to reach for.
 
 For dev-console changes the drive must be a **real browser**, not curl.
 `qa/browser` is its own Go module (own `go.mod`), the same pattern as

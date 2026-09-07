@@ -1,6 +1,6 @@
 .\" Manpage for websocketd.
 .\" Contact abc@alexsergeyev.com to correct errors or typos.
-.TH websocketd 1 "9 Jul 2026" "0.5.0" "websocketd man page"
+.TH websocketd 1 "unreleased" "unreleased" "websocketd man page"
 .SH NAME
 websocketd \- turns any program that uses STDIN/STDOUT into a WebSocket server.
 .SH SYNOPSIS

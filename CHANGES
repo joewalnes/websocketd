@@ -4,7 +4,7 @@ Unreleased
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.
 
-Version 0.5.0 (Apr 26, 2026)
+Version 0.5.0 (Sep 7, 2026)
 
 Breaking changes — read before upgrading:
 
@@ -61,8 +61,18 @@ Everything else:
 
 * Fix: --staticdir no longer serves the source code of the scripts
   websocketd was told to execute. A file inside the --dir tree or inside
-  the --cgidir tree is now refused with 404 however the URL reaches it,
-  including through a symlink from elsewhere in the static tree.
+  the --cgidir tree is now refused with 404 whatever URL reaches it,
+  including a symlink from elsewhere in the static tree, a differently
+  cased path, or one that walks up out of a directory and back into it.
+  The refusal is decided by which directory the file is really in, not by
+  the shape of the URL.
+
+  One layout is exempt: a --staticdir that names one of those directories
+  itself, or a directory inside one. --dir=. --staticdir=. is the oldest
+  demo layout in the project and excluding the script tree there would
+  leave the static handler nothing at all to serve, so scripts are still
+  served as source in that case. If that is not what you want, put the
+  static files and the scripts in separate directories.
 
   Both flags were affected. --dir, the more commonly used of the two, was
   the worse case: with --staticdir=/PAGE --dir=/PAGE/scripts, a plain GET

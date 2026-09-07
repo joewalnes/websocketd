@@ -27,6 +27,11 @@ LAST_PATCH_VERSION:=$(shell git ls-remote https://github.com/joewalnes/websocket
 VERSION_PATCH:=$(or $(LAST_PATCH_VERSION),0)
 RELEASE_VERSION=$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_PATCH)
 
+# Stamped into the binary and printed by --version. Without it version.go
+# falls back to its "--" placeholder, which shipped in every 0.5.0-candidate
+# build and looked like a bug in the output.
+BUILD_INFO?=$(shell date -u +%Y-%m-%dT%H:%M:%SZ)-$(shell uname -s | tr A-Z a-z)
+
 # Cross-compiles with the system Go toolchain; see go.mod for the minimum
 # required version. (A vendored Go 1.15.7 was previously downloaded here,
 # but it predates the go.mod language version and cannot build the project.)
@@ -55,12 +60,12 @@ all: build
 out/$(RELEASE_VERSION)/%/websocketd: ../*.go ../libwebsocketd/*.go
 	rm -f $@
 	mkdir -p $(dir $@)
-	$(FLAGS_$*) go build -ldflags "-X main.version=$(RELEASE_VERSION)" -o out/$(RELEASE_VERSION)/$*/websocketd ..
+	$(FLAGS_$*) go build -ldflags "-X main.version=$(RELEASE_VERSION) -X main.buildinfo=$(BUILD_INFO)" -o out/$(RELEASE_VERSION)/$*/websocketd ..
 
 out/$(RELEASE_VERSION)/%/websocketd.exe: ../*.go ../libwebsocketd/*.go
 	rm -f $@
 	mkdir -p $(dir $@)
-	$(FLAGS_$*) go build -ldflags "-X main.version=$(RELEASE_VERSION)" -o out/$(RELEASE_VERSION)/$*/websocketd.exe ..
+	$(FLAGS_$*) go build -ldflags "-X main.version=$(RELEASE_VERSION) -X main.buildinfo=$(BUILD_INFO)" -o out/$(RELEASE_VERSION)/$*/websocketd.exe ..
 
 out/$(RELEASE_VERSION)/websocketd-$(RELEASE_VERSION)-%.zip: out/$(RELEASE_VERSION)/%/websocketd
 	rm -f $@

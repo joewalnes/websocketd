@@ -3,3 +3,9 @@ go-*
 bench/results/
 __pycache__/
 .verdict
+
+# macOS finder metadata; these once reached the published site
+.DS_Store
+
+# built by `go build ./tools/gendocs`
+gendocs
