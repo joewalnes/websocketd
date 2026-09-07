@@ -149,7 +149,9 @@ var flagNotes = map[string]string{
 		"https only. An entry with an explicit port matches that port only. An entry " +
 		"with no port matches only the default port of a scheme it accepts, 80 for http " +
 		"and 443 for https. Appending \":*\" to an entry matches any port on that host " +
-		"(issue #473). Combining this flag with --anyorigin is rejected at startup. See " +
+		"(issue #473); a port written alongside it is redundant rather than narrowing, so " +
+		"example.com:443:* accepts every port exactly as example.com:* does. Combining " +
+		"this flag with --anyorigin is rejected at startup. See " +
 		"[security model](/understanding/security-model/).",
 
 	"anyorigin": "States the current permissive-origin default explicitly and silences " +
