@@ -54,9 +54,16 @@ domain and must not be deleted or renamed.
 The docs site (`docsite/`, served at websocketd.com/docs) is the only surface
 allowed to be long; the others are short *because* it exists.
 
-- `--help` is the single source of truth for flag text. `tools/gendocs`
-  generates the man page and `reference/cli-flags` from it. Never hand-write
-  a third copy.
+- `internal/cliflags` is the single source of truth for flag *definitions*
+  (name, default, usage). `tools/gendocs` generates the man page and
+  `reference/cli-flags` from it, and the `docsdrift` CI job fails if either
+  generated file is hand-edited.
+- `help.go` is the copy that is **not** generated. The flag library's own
+  help output is not presentable, so the `--help` text is written by hand
+  there and nothing checks it against the flag set. Adding or changing a
+  flag means editing `help.go` too, and `tools/gendocs`'s notes table if the
+  flag needs prose beyond its usage string. This is the copy that has
+  drifted before; until it is generated, it is on you to keep it true.
 - `README.md` serves two readers briefly, one evaluating and one about to
   build, and points onward for everything else.
 - `website/index.html` is marketing and orientation, with the compact
@@ -277,10 +284,20 @@ and `website/index.html` rather than duplicating files.
 
 ## Structure
 
-- `main.go` — entry point, flag parsing
-- `config.go` — configuration types
-- `help.go` — help text
-- `version.go` — version info
+- `main.go` — entry point, listener wiring
+- `config.go` — flag parsing and validation
+- `help.go` — hand-written `--help` text (see "Which surface does it go on")
+- `version.go` — version info, stamped via ldflags at release time
 - `libwebsocketd/` — core library (WebSocket handling, HTTP, process management)
+- `internal/cliflags/` — the flag definitions `main` and `tools/gendocs` share
+- `tools/gendocs/` — generates the man page and `reference/cli-flags`
+- `qa/integration/` — black-box tests driving the built binary (root module)
+- `qa/browser/` — chromedp dev-console tests (**own** `go.mod`)
+- `qa/capture/` — screenshot/video tool for the docs (**own** `go.mod`)
+- `qa/plans/` — the manual/procedural test plan
+- `docsite/` — the Hugo docs site served at websocketd.com/docs
+- `website/` — the marketing homepage (see "Documentation")
+- `bench/` — k6 benchmark harness
+- `docs-archive/` — spent planning documents; nothing here is published
 - `examples/` — example scripts in various languages
 - `release/` — release/packaging scripts
