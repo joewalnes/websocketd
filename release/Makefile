@@ -11,21 +11,34 @@ SHELL = bash
 VERSION_MAJOR=0
 VERSION_MINOR=5
 
-# Last part of version number (patch) is incremented automatically from Git
-# tags. HTTPS needs no SSH setup for a public repo; note that if the remote
-# is unreachable this silently falls back to patch 0.
-LAST_PATCH_VERSION:=$(shell git ls-remote https://github.com/joewalnes/websocketd.git \
-		| grep -e 'refs/tags/v[0-9\.]*$$' \
-		| sed -e 's|^.*refs/tags/v||' \
-		| grep -e "^$(VERSION_MAJOR)\.$(VERSION_MINOR)\.[0-9][0-9]*$$" \
-		| sed -e 's/^.*\.//' \
-		| sort -n \
-		| tail -n 1)
+# The version being cut is the annotated tag on HEAD -- the one Step 1 of
+# release/README tells you to create before building.
+#
+# This used to ask the public remote for the highest published v0.5.* tag,
+# which cannot describe the build in progress. The tag is not pushed until
+# Step 3, so during Step 2 the remote still reported the PREVIOUS release and
+# every artifact was stamped with it. An unreachable remote was worse: the
+# query returned nothing and the version silently fell back to patch 0, so a
+# network hiccup mislabelled the release rather than stopping it.
+#
+# Reading the local tag makes the number describe this commit. To build an
+# untagged or customized version, override it:
+#
+#     make RELEASE_VERSION=0.5.0-mine
+ifneq ($(origin RELEASE_VERSION),command line)
+RELEASE_VERSION := $(patsubst v%,%,$(shell git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null))
 
-
-
-VERSION_PATCH:=$(or $(LAST_PATCH_VERSION),0)
-RELEASE_VERSION=$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_PATCH)
+# Guard only the goals that produce artifacts, so clean still works in a tree
+# with no tag on HEAD.
+ifneq ($(filter-out clean clobber,$(or $(MAKECMDGOALS),all)),)
+ifeq ($(strip $(RELEASE_VERSION)),)
+$(error No annotated release tag on HEAD. Create one first (release/README Step 1): git tag -a v$(VERSION_MAJOR).$(VERSION_MINOR).0 -- or override: make RELEASE_VERSION=x.y.z)
+endif
+ifneq ($(patsubst $(VERSION_MAJOR).$(VERSION_MINOR).%,MATCH,$(RELEASE_VERSION)),MATCH)
+$(error Tag on HEAD is v$(RELEASE_VERSION), but this Makefile builds $(VERSION_MAJOR).$(VERSION_MINOR).x. Update VERSION_MAJOR/VERSION_MINOR here, or fix the tag.)
+endif
+endif
+endif
 
 # Stamped into the binary and printed by --version. Without it version.go
 # falls back to its "--" placeholder, which shipped in every 0.5.0-candidate

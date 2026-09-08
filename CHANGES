@@ -32,6 +32,14 @@ Breaking changes — read before upgrading:
 
 Everything else:
 
+* Fix: the release build derived its patch number by asking the public
+  remote for the highest already-published tag, so it described the previous
+  release rather than the one being built -- the tag is not pushed until
+  after the build -- and fell back to patch 0 whenever the remote was
+  unreachable. It now reads the annotated tag on HEAD, and refuses to build
+  without one instead of guessing. Override with "make RELEASE_VERSION=x.y.z"
+  to build a customized version.
+
 * Fix: in the default line mode, output from the wrapped program was
   assembled in memory until a newline arrived, with no limit. A program
   that streams without newlines -- cat of a large or binary file, say --
