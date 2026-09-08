@@ -32,6 +32,17 @@ Breaking changes — read before upgrading:
 
 Everything else:
 
+* Security fix: the static file server confirmed a file was inside
+  --staticdir by resolving its path a second time, after it had already
+  opened it. A symlink in the served tree repointed between those two steps
+  passed the check while the handle still referred to whatever the link had
+  named a moment earlier, so a file from outside the directory was served.
+  The check now compares the identity of the descriptor being served against
+  the path it approved, and refuses a mismatch. Reachable only where
+  something other than the operator can write into the served tree -- an
+  upload directory, a shared mount -- which is the case the symlink boundary
+  exists for. Nothing to do on upgrade.
+
 * The examples/c# and examples/f# directories are now examples/csharp and
   examples/fsharp. A "#" starts the fragment in a URL, so any link to a
   file inside them truncated at the directory name and never reached the

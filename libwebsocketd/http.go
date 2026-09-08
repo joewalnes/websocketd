@@ -634,7 +634,25 @@ func (d boundedDir) Open(name string) (http.File, error) {
 	// handing it back. filepath.Join(root, clean-name) mirrors how
 	// http.Dir maps the request to disk.
 	full := filepath.Join(d.root, filepath.FromSlash(path.Clean("/"+name)))
-	if err := checkPathBoundary(full, d.root); err != nil {
+	real, err := checkPathBoundaryResolved(full, d.root)
+	if err != nil {
+		f.Close()
+		return nil, os.ErrNotExist
+	}
+	// The check above resolved a path; what gets written to the response is
+	// this descriptor. Those are two different questions whenever a symlink
+	// in the tree can be repointed between the Open and the check — the name
+	// resolves inside the boundary while the handle refers to whatever the
+	// link pointed at a moment earlier. Comparing identity ties the answer
+	// back to the file actually being served, so a swap fails the check
+	// instead of passing it.
+	fi, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	realInfo, err := os.Stat(real)
+	if err != nil || !os.SameFile(fi, realInfo) {
 		f.Close()
 		return nil, os.ErrNotExist
 	}

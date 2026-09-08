@@ -205,21 +205,37 @@ func GetURLInfo(path string, config *Config) (*URLInfo, error) {
 // boundary joined with an already-rooted, cleaned request path, so it
 // carries no ".." for the collapse to misread.
 func checkPathBoundary(path, boundary string) error {
+	_, err := checkPathBoundaryResolved(path, boundary)
+	return err
+}
+
+// checkPathBoundaryResolved is checkPathBoundary that also hands back the
+// resolved path it accepted.
+//
+// A caller that already holds the file open needs it. Resolving the path a
+// second time answers a question about the *name*, and a symlink in the tree
+// can be repointed between the open and the check, so a caller that only
+// learns "the name is inside" can still be holding a file that is not. The
+// resolved path lets it compare identity against the descriptor it has and
+// refuse the mismatch (see boundedDir.Open). Callers with no handle to check
+// against — serveCGI, GetURLInfo — use checkPathBoundary and get the same
+// answer as before.
+func checkPathBoundaryResolved(path, boundary string) (string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	absBoundary, err := filepath.Abs(boundary)
 	if err != nil {
-		return err
+		return "", err
 	}
 	realPath, err := filepath.EvalSymlinks(absPath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	realBoundary, err := filepath.EvalSymlinks(absBoundary)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	// Fast path, and the one every ordinary request takes: the resolved
@@ -229,7 +245,7 @@ func checkPathBoundary(path, boundary string) error {
 	// below accepts too, which TestCheckPathBoundaryFastPathImpliesIdentity
 	// pins — so the walk only ever runs where this test would have refused.
 	if realPath == realBoundary || strings.HasPrefix(realPath, realBoundary+string(filepath.Separator)) {
-		return nil
+		return realPath, nil
 	}
 
 	// Slow path: the rare and attack-shaped case, plus one legitimate case
@@ -252,17 +268,17 @@ func checkPathBoundary(path, boundary string) error {
 	// request can spell reaches it.
 	bi, err := os.Stat(realBoundary)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, rel := dirRelationResolved(realPath, realBoundary, bi); rel == relInside {
-		return nil
+		return realPath, nil
 	}
 
 	// Anything else is refused, relUnknown included: this is the call site
 	// that refuses on the negative, so "cannot tell" has to mean refuse.
 	// Two of the other three read it the other way, which is why
 	// dirRelation reports three states rather than two (see dirRel).
-	return fmt.Errorf("path %q escapes boundary %q", realPath, realBoundary)
+	return "", fmt.Errorf("path %q escapes boundary %q", realPath, realBoundary)
 }
 
 // generateId produces the per-connection identifier exposed as UNIQUE_ID.
