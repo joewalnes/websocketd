@@ -303,3 +303,61 @@ func TestPassStderrTagMessageEscaping(t *testing.T) {
 		t.Errorf("data = %q, want %q", envelope.Data, want)
 	}
 }
+
+// TestStdoutLongLineIsBounded pins the outbound half of the same rule the
+// stderr pump already follows: a single un-newlined run of child output must
+// not be assembled in memory without limit.
+//
+// bufio.Reader.ReadBytes has no cap — it keeps growing one buffer until the
+// delimiter arrives — so a child that streams without newlines (cat of a
+// large or binary file while in the default line mode) held the whole run in
+// RAM, once per connection, up to --maxforks of them. The stderr pump was
+// fixed for this in c304bc4 and binary mode caps its reads at 64KB; line
+// mode, the default, was the one path left uncapped.
+func TestStdoutLongLineIsBounded(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses /bin/sh")
+	}
+	// 2 MiB with no newline until the very end.
+	script := `head -c 2097152 /dev/zero | tr '\0' 'X'; echo`
+	lp, err := launchCmd("/bin/sh", []string{"-c", script}, nil)
+	if err != nil {
+		t.Fatalf("launchCmd failed: %v", err)
+	}
+
+	pe := NewProcessEndpoint(lp, false, quietLogScope(), false)
+	pe.StartReading()
+	defer pe.Terminate()
+
+	msg, ok := recvTimeout(t, pe.Output(), 15*time.Second)
+	if !ok {
+		t.Fatal("no stdout message arrived")
+	}
+	if len(msg) > maxLineBuffer {
+		t.Fatalf("one message carried %d bytes; want at most %d - the stdout reader is assembling an un-newlined run without bound", len(msg), maxLineBuffer)
+	}
+}
+
+// TestStdoutOrdinaryLinesAreNotSplit is the positive control: bounding the
+// buffer must not change framing for any line short enough to fit, which is
+// every realistic one.
+func TestStdoutOrdinaryLinesAreNotSplit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses /bin/sh")
+	}
+	lp, err := launchCmd("/bin/sh", []string{"-c", `echo hello; echo world`}, nil)
+	if err != nil {
+		t.Fatalf("launchCmd failed: %v", err)
+	}
+
+	pe := NewProcessEndpoint(lp, false, quietLogScope(), false)
+	pe.StartReading()
+	defer pe.Terminate()
+
+	for _, want := range []string{"hello", "world"} {
+		msg, ok := recvTimeout(t, pe.Output(), 10*time.Second)
+		if !ok || string(msg) != want {
+			t.Fatalf("got %q (ok=%v), want %q", msg, ok, want)
+		}
+	}
+}

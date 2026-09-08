@@ -139,24 +139,49 @@ func (pe *ProcessEndpoint) closeOutputWhenDone() {
 // exits, whether by EOF, a read error, or Terminate closing pe.done — it is
 // how the plain-text and --passstderr-tagged readers each signal their own
 // completion (closing pe.output directly, or joining pe.wg).
+// maxLineBuffer caps how much of one un-newlined run of stdout is held in
+// memory before it is delivered as a message.
+//
+// 1 MiB is the default --maxframesize, so the two directions are bounded
+// alike: neither a client nor a child process can make websocketd assemble
+// an unbounded buffer. Every realistic line is far below this and keeps its
+// framing exactly; only a run that would otherwise have grown without limit
+// is split, which is strictly better than the alternative of holding it all
+// (once per connection, up to --maxforks connections).
+const maxLineBuffer = 1 << 20
+
 func (pe *ProcessEndpoint) relayStdout(wrap func([]byte) []byte, finish func()) {
 	defer finish()
 	bufin := bufio.NewReader(pe.process.stdout)
+	var line []byte
 	for {
-		buf, err := bufin.ReadBytes('\n')
-		if err != nil {
+		// ReadSlice returns at most the reader's buffer, so a long line
+		// arrives as consecutive chunks rather than one growing allocation.
+		// Chunks are accumulated so ordinary lines are still delivered whole,
+		// and the accumulation stops at maxLineBuffer.
+		chunk, err := bufin.ReadSlice('\n')
+		if len(chunk) > 0 {
+			line = append(line, chunk...)
+		}
+		if err == bufio.ErrBufferFull && len(line) < maxLineBuffer {
+			continue // still assembling this line
+		}
+		if err != nil && err != bufio.ErrBufferFull {
 			if err != io.EOF {
 				pe.log.Error("process", "Unexpected error while reading STDOUT from process: %s", err)
 			} else {
 				pe.log.Debug("process", "Process STDOUT closed")
 			}
+			// A trailing run with no newline is dropped, as it always has
+			// been: only newline-terminated output is a line.
 			break
 		}
 		select {
-		case pe.output <- wrap(trimEOL(buf)):
+		case pe.output <- wrap(trimEOL(line)):
 		case <-pe.done:
 			return
 		}
+		line = nil
 	}
 }
 

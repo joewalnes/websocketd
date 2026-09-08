@@ -32,6 +32,18 @@ Breaking changes — read before upgrading:
 
 Everything else:
 
+* Fix: in the default line mode, output from the wrapped program was
+  assembled in memory until a newline arrived, with no limit. A program
+  that streams without newlines -- cat of a large or binary file, say --
+  held its whole run in RAM, once per connection and up to --maxforks of
+  them. One un-newlined run is now capped at 1 MiB, matching the default
+  --maxframesize, so neither direction can be made to buffer without
+  bound; anything past the cap is delivered in pieces. The same defect was
+  fixed for stderr earlier in this release, and binary mode has always
+  read in bounded chunks -- line mode, the default, was the path left
+  uncapped. Lines shorter than 1 MiB, which in practice is all of them,
+  keep their framing exactly.
+
 * Security fix: the static file server confirmed a file was inside
   --staticdir by resolving its path a second time, after it had already
   opened it. A symlink in the served tree repointed between those two steps
