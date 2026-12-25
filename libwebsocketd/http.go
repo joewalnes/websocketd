@@ -558,7 +558,7 @@ func (h *WebsocketdServer) serveCGI(w http.ResponseWriter, req *http.Request, lo
 		Env:  cgienv,
 	}
 	log.Access("http", "CGI")
-	cgiHandler.ServeHTTP(w, req)
+	cgiHandler.ServeHTTP(w, withoutAmbiguousHeaders(req, log))
 	return true
 }
 

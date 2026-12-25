@@ -1,5 +1,14 @@
 Unreleased
 
+* Security fix: a client could override a header set by a trusted proxy.
+  X_Auth_User and X-Auth-User both become the variable HTTP_X_AUTH_USER, and
+  when a request carried both, which one the program saw was random. Request
+  headers with an underscore in their name are now dropped instead of being
+  passed on, for WebSocket programs and --cgidir scripts alike. nginx and
+  Apache do the same by default. If a client of yours sends such a header,
+  spell it with dashes; the variable name stays the same. --loglevel=debug
+  logs each header dropped.
+
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.
