@@ -47,6 +47,12 @@ Everything else:
   spell it with dashes; the variable name stays the same. --loglevel=debug
   logs each header dropped.
 
+* Security fix: an HTTP keep-alive connection that went idle was never
+  closed, so a client could hold open as many connections as the server had
+  file descriptors for. One left idle between requests is now closed after
+  120 seconds. WebSocket connections are not affected, however long they are
+  silent, and neither is a request still being served.
+
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.

@@ -129,9 +129,11 @@ the body of a request would kill exactly the long-lived streaming
 connections websocketd exists to carry. What it does set is a header
 timeout, bounding how long a client may take to send its request
 headers, which is what closes off a slowloris-style attack that opens
-many connections and dribbles bytes into them forever. Idle connections
-are a separate matter, handled by `--pingms` keepalives rather than by a
-blunt timeout.
+many connections and dribbles bytes into them forever. It also closes a
+plain HTTP connection left idle between requests for 120 seconds. Neither
+applies to a WebSocket, which may stay silent for as long as it likes. A
+WebSocket whose client has vanished is a separate matter, handled by
+`--pingms` keepalives rather than by a blunt timeout.
 
 ## Transport: TLS
 
