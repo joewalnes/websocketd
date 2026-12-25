@@ -27,6 +27,14 @@ import (
 // safe on every server and defends against slowloris-style header dribbling.
 const readHeaderTimeout = 10 * time.Second
 
+// idleTimeout bounds how long a keep-alive connection may sit between
+// requests. Without it such a connection is held, with its file descriptor
+// and goroutine, for as long as the client cares to keep it open. It does not
+// apply while a request is being handled, nor to a WebSocket, whose connection
+// net/http gives up control of at the upgrade. A variable only so that tests
+// can shorten it.
+var idleTimeout = 120 * time.Second
+
 // escapeControls neutralizes control characters that have no business in a
 // log line: terminal escape sequences (ESC, OSC, BEL ...), embedded newlines
 // that would forge additional log lines, and DEL. Tab is kept (harmless
@@ -85,13 +93,23 @@ func serve(network, address string, config *Config, log *libwebsocketd.LogScope)
 		}
 	}
 	if !config.Ssl {
-		return (&http.Server{ReadHeaderTimeout: readHeaderTimeout}).Serve(listener)
+		return newServer(nil).Serve(listener)
 	}
 	if config.SslCaFile != "" {
 		return serveMutualTLS(listener, config.CertFile, config.KeyFile, config.SslCaFile, log)
 	}
-	server := &http.Server{ReadHeaderTimeout: readHeaderTimeout, TLSConfig: tlsConfig()}
-	return server.ServeTLS(listener, config.CertFile, config.KeyFile)
+	return newServer(tlsConfig()).ServeTLS(listener, config.CertFile, config.KeyFile)
+}
+
+// newServer returns a main server with the timeouts every one of them needs.
+// There is deliberately no ReadTimeout or WriteTimeout: they would cut off
+// long-lived WebSocket and streaming CGI responses.
+func newServer(tlsConfig *tls.Config) *http.Server {
+	return &http.Server{
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+		TLSConfig:         tlsConfig,
+	}
 }
 
 // tlsConfig returns the base TLS settings shared by all HTTPS servers. It pins
@@ -116,12 +134,8 @@ func serveMutualTLS(listener net.Listener, certFile, keyFile, caFile string, log
 	cfg := tlsConfig()
 	cfg.ClientAuth = tls.RequireAndVerifyClientCert
 	cfg.ClientCAs = caCertPool
-	server := &http.Server{
-		ReadHeaderTimeout: readHeaderTimeout,
-		TLSConfig:         cfg,
-	}
 	log.Info("server", "Mutual TLS enabled (client certs verified against %s)", caFile)
-	return server.ServeTLS(listener, certFile, keyFile)
+	return newServer(cfg).ServeTLS(listener, certFile, keyFile)
 }
 
 // unixSocketProbeTimeout bounds the liveness probe against an existing socket
