@@ -54,6 +54,17 @@ caught, blocked, or ignored, and waits up to 1000 milliseconds for the
 kernel to finish the job. If even that does not produce a reaped
 process, websocketd logs an error and stops waiting.
 
+One wait can come before the ladder. If the client disconnects while
+input it sent is still waiting for your program to read it, websocketd
+gives your program about 100 milliseconds to read that input, and only
+then closes stdin. Input still unread at that point is discarded. While
+the client stays connected there is no such limit: a program may leave
+its input unread for as long as it likes, and once about 1 MiB is waiting
+websocketd stops reading from the client until there is room again.
+Because of that, a disconnect behind a larger backlog takes a few seconds
+to be noticed, and whatever had not yet been read from the network may be
+lost.
+
 Whichever rung it reaches, and including the fast path where the program
 exits immediately on end of input, websocketd finishes by sending a
 final SIGKILL to the whole process group. Nothing is left behind because
@@ -61,7 +72,9 @@ teardown ended early.
 
 `--closems` lengthens the first three waits, and only those three. It
 adds its value to the 100, 250, and 500 millisecond waits, and does not
-touch the final 1000 millisecond wait for SIGKILL to take effect. Raise
+touch the final 1000 millisecond wait for SIGKILL to take effect. It
+also lengthens, by the same amount, the wait for unread input that comes
+before the ladder. Raise
 it when your program needs longer than a fifth of a second to notice a
 signal and clean up after itself, which is common for anything that has
 to finish a network round trip on the way out.

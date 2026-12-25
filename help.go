@@ -166,7 +166,10 @@ Options:
                                  unaffected. Signals go to the process's whole
                                  process group; children that must outlive the
                                  session should start their own session
-                                 (setsid). Default: 0 (no extra delay)
+                                 (setsid). Also added to the 100ms that input
+                                 from a client that has disconnected may wait
+                                 for the process to read it, before the shutdown
+                                 begins. Default: 0 (no extra delay)
 
   --pingms=milliseconds          Send WebSocket pings at this interval and drop
                                  a connection that has not answered with a pong
