@@ -30,6 +30,19 @@ stdin, so a message sent just before a normal close is not dropped.
 
 ---
 
+## 2026-12-25 - Headers with underscores are dropped, not ranked
+
+X_Auth_User and X-Auth-User both map to HTTP_X_AUTH_USER. Letting the dashed
+name win a collision was the smaller change, but it only helps when both are
+present: a proxy that omits its header for an anonymous request would leave
+the client's underscore version alone in the variable. Dropping the name
+outright covers that too, and is what nginx and Apache already do.
+
+net/http/cgi builds the --cgidir environment itself and has the same
+collision, so that path is given a filtered copy of the request.
+
+---
+
 ## 2026-11-08 - Ship the approved homepage with its short tutorial
 
 The reviewed design puts the counting example back on the homepage. That is

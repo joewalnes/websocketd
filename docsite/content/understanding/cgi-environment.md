@@ -1,7 +1,7 @@
 ---
 title: "The CGI environment"
 weight: 50
-description: "How an HTTP request becomes a child process's environment, which parts of it the client controls, and why the Proxy header is the one exception to the rule."
+description: "How an HTTP request becomes a child process's environment, which parts of it the client controls, and the two kinds of header that are exceptions to the rule."
 ---
 
 Your program has no way to ask websocketd about the request that started
@@ -82,7 +82,7 @@ reverse proxy they describe the proxy.
 
 ## The Proxy header, and why it is special
 
-One request header never becomes an environment variable. websocketd
+One well-known header never becomes an environment variable. websocketd
 drops `Proxy` before mapping headers into `HTTP_` variables, so a client
 cannot cause `HTTP_PROXY` to appear in your program's environment.
 
@@ -103,9 +103,21 @@ environment variable it had no reason to distrust.
 
 The whole CGI ecosystem was affected in 2016, and the fix everywhere was
 the same: refuse to map that one header. Go's `net/http/cgi` carries
-the same guard, and so does websocketd. The exception matters because
-it is the one place where the "every header becomes a variable" rule is
-not true.
+the same guard, and so does websocketd.
+
+## Headers with an underscore in the name
+
+The other exception to "every header becomes a variable" is any header
+whose name contains an underscore. Dashes turn into underscores on the
+way in, so `X-Auth-User` and `X_Auth_User`, two different headers as far
+as HTTP is concerned, both arrive as `HTTP_X_AUTH_USER`.
+
+That matters when a proxy in front of websocketd vouches for something. A
+proxy that sets `X-Auth-User` overwrites whatever the client sent under
+that name, but may pass a client's `X_Auth_User` straight through, and
+the script would have no way to tell which one it was reading.
+websocketd therefore drops names with underscores, over WebSocket and
+under `--cgidir` alike. nginx and Apache do the same by default.
 
 ## There is no authenticated user
 

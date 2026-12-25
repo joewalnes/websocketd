@@ -18,6 +18,32 @@ const (
 var newlineReplacer = strings.NewReplacer("\n", " ", "\r", " ")
 var dashReplacer = strings.NewReplacer("-", "_")
 
+// ambiguousHeader reports whether a header name must be kept out of the
+// environment because it contains an underscore. Dashes become underscores in
+// a variable name, so X_Auth_User and X-Auth-User both map to
+// HTTP_X_AUTH_USER: a client could use the first to override what a trusted
+// proxy put in the second. nginx and Apache drop such names too.
+func ambiguousHeader(name string) bool {
+	return strings.Contains(name, "_")
+}
+
+// withoutAmbiguousHeaders returns req without the headers ambiguousHeader
+// rejects, for handing to net/http/cgi, which maps every header it is given.
+// req itself is not modified.
+func withoutAmbiguousHeaders(req *http.Request, log *LogScope) *http.Request {
+	filtered := make(http.Header, len(req.Header))
+	for k, v := range req.Header {
+		if ambiguousHeader(k) {
+			log.Debug("env", "Dropped header %s: its name contains an underscore", k)
+			continue
+		}
+		filtered[k] = v
+	}
+	r := req.WithContext(req.Context()) // shallow copy
+	r.Header = filtered
+	return r
+}
+
 func createEnv(handler *WebsocketdHandler, req *http.Request, log *LogScope) []string {
 	headers := req.Header
 
@@ -107,6 +133,10 @@ func createEnv(handler *WebsocketdHandler, req *http.Request, log *LogScope) []s
 		// caller redirect the child's outbound traffic (httpoxy, CVE-2016-5385).
 		// net/http/cgi drops it for the same reason.
 		if http.CanonicalHeaderKey(k) == "Proxy" {
+			continue
+		}
+		if ambiguousHeader(k) {
+			log.Debug("env", "Dropped header %s: its name contains an underscore", k)
 			continue
 		}
 		header := fmt.Sprintf("HTTP_%s", dashReplacer.Replace(k))

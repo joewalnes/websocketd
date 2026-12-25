@@ -101,8 +101,10 @@ an environment variable:
 HTTP_X_AUTH_USER=[ada]
 ```
 
-Every request header becomes `HTTP_` plus the header name uppercased with
-dashes turned into underscores. That is how your script gets a per-user
+A request header becomes `HTTP_` plus the header name uppercased with
+dashes turned into underscores. Headers with an underscore in their own name
+are dropped, so a client cannot send `X_Auth_User` to override the
+`X-Auth-User` your proxy sets. That is how your script gets a per-user
 identity without websocketd knowing anything about authentication. See
 [the CGI environment](/understanding/cgi-environment/) for the full
 mapping.

@@ -2,8 +2,12 @@ package integration
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -253,6 +257,81 @@ func TestSEC013_HttpoxyProxyHeaderStripped(t *testing.T) {
 	if v, ok := findEnvValue(output, "HTTP_X_CUSTOM_TEST"); !ok || v != "custom-value" {
 		t.Fatalf("control header missing: HTTP_X_CUSTOM_TEST=%q (ok=%v); test cannot validate the Proxy assertion", v, ok)
 	}
+}
+
+// TestSEC019_UnderscoreHeaderCannotSpoof: "X-Auth-User" and "X_Auth_User" are
+// different headers that map to the same variable, HTTP_X_AUTH_USER. A proxy
+// that overwrites the first passes the second through untouched, and map
+// iteration order then decided which value the script saw. Header names
+// containing an underscore must never reach the environment, over WebSocket
+// or through --cgidir (where net/http/cgi builds the environment).
+func TestSEC019_UnderscoreHeaderCannotSpoof(t *testing.T) {
+	t.Parallel()
+
+	// Which of the two won was random per request, so one attempt could pass
+	// by luck. The odds of 20 doing so are about one in a million.
+	const attempts = 20
+
+	headers := http.Header{}
+	headers.Set("X-Auth-User", "alice") // what the trusted proxy sets
+	headers["X_Auth_User"] = []string{"mallory"}
+	headers["x_auth_user"] = []string{"mallory"}
+	// Nothing legitimate to collide with: dropped, not merely outranked.
+	headers["X_Only_Underscore"] = []string{"mallory"}
+	headers["X-Mixed_Name"] = []string{"mallory"}
+
+	check := func(t *testing.T, output string) {
+		t.Helper()
+		if n := strings.Count(output, "HTTP_X_AUTH_USER="); n != 1 {
+			t.Errorf("HTTP_X_AUTH_USER is set %d times, want once", n)
+		}
+		if v, _ := findEnvValue(output, "HTTP_X_AUTH_USER"); v != "alice" {
+			t.Errorf("SECURITY: HTTP_X_AUTH_USER = %q, want %q", v, "alice")
+		}
+		if strings.Contains(output, "mallory") {
+			t.Errorf("SECURITY: a header with an underscore in its name reached the environment:\n%s", output)
+		}
+	}
+
+	t.Run("websocket", func(t *testing.T) {
+		s := startServer(t, "env-prefix", "HTTP_X_")
+		for i := 0; i < attempts && !t.Failed(); i++ {
+			ws, _, err := s.TryConnect("/", headers)
+			if err != nil {
+				t.Fatalf("connect failed: %v", err)
+			}
+			check(t, strings.Join(collectMessages(ws, 3*time.Second), "\n"))
+		}
+	})
+
+	t.Run("cgidir", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("CGI scripts here are /bin/sh")
+		}
+		cgiDir := t.TempDir()
+		script := "#!/bin/sh\nprintf 'Content-Type: text/plain\\r\\n\\r\\n'\nenv | grep '^HTTP_X_'\n"
+		if err := os.WriteFile(filepath.Join(cgiDir, "env.sh"), []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
+		s := startServerOpts(t, []string{"--cgidir=" + cgiDir}, "echo")
+		for i := 0; i < attempts && !t.Failed(); i++ {
+			req, err := http.NewRequest("GET", s.HTTPURL("/env.sh"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header = headers.Clone()
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, string(body))
+		}
+	})
 }
 
 // Helper
