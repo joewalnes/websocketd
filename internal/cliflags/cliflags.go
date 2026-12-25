@@ -87,6 +87,7 @@ type Set struct {
 	PassEnv               *string
 	SameOrigin, AnyOrigin *bool
 	AllowOrigins          *string
+	AllowHosts            *string
 
 	Headers, HeadersWs, HeadersHttp Arglist
 }
@@ -138,6 +139,7 @@ func Register() *Set {
 	fv.DevConsole = fv.FS.Bool("devconsole", false, "Enable development console (cannot be used in conjunction with --staticdir or --cgidir)")
 	fv.PassEnv = fv.FS.String("passenv", defaultPassEnv[runtime.GOOS], "List of envvars to pass to subprocesses (others will be cleaned out)")
 	fv.SameOrigin = fv.FS.Bool("sameorigin", false, "Restrict upgrades if origin and host headers differ")
+	fv.AllowHosts = fv.FS.String("allowhost", "", "Host names to accept over loopback in addition to localhost and loopback IPs, for --sameorigin behind a reverse proxy on the same machine")
 	fv.AnyOrigin = fv.FS.Bool("anyorigin", false, "Explicitly accept any origin (the current default) and silence the origin-policy startup warning")
 	fv.AllowOrigins = fv.FS.String("origin", "", "Restrict upgrades if origin does not match the list")
 

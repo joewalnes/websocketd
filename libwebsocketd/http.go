@@ -822,6 +822,10 @@ func checkOrigin(req *http.Request, config *Config, log *LogScope) (err error) {
 				log.Access("session", "Same origin policy mismatch")
 				return fmt.Errorf("same origin policy violated")
 			}
+			if arrivedOverLoopback(req) && !isLoopbackHost(localServer) && !hostListed(localServer, config.AllowHosts) {
+				log.Access("session", "Host %q is not a loopback name, but the connection came over loopback; if a proxy on this machine forwards it, add it to --allowhost", localServer)
+				return fmt.Errorf("host is not a loopback name")
+			}
 		}
 		if config.AllowOrigins != nil {
 			if !matchOrigin(originServer, originPort, originParsed.Scheme, config.AllowOrigins) {
@@ -831,6 +835,48 @@ func checkOrigin(req *http.Request, config *Config, log *LogScope) (err error) {
 		}
 	}
 	return nil
+}
+
+// arrivedOverLoopback reports whether the connection carrying req was made to
+// a loopback address. It is false when that is not known, and for a Unix
+// socket, which no browser can reach.
+func arrivedOverLoopback(req *http.Request) bool {
+	addr, ok := req.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	tcp, ok := addr.(*net.TCPAddr)
+	return ok && tcp.IP.IsLoopback()
+}
+
+// normalizeHost folds the spellings of one host together: letter case, a
+// trailing dot, and the brackets around an IPv6 literal.
+func normalizeHost(host string) string {
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
+// isLoopbackHost reports whether host, a Host header without its port, can
+// only mean this machine: a loopback IP, localhost, or a name under it. The
+// localhost domain is reserved (RFC 6761 section 6.3), so unlike with any
+// other name, no attacker can own one and choose where it points.
+func isLoopbackHost(host string) bool {
+	host = normalizeHost(host)
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
+}
+
+// hostListed reports whether host is one of the operator's --allowhost names.
+func hostListed(host string, allowed []string) bool {
+	host = normalizeHost(host)
+	for _, a := range allowed {
+		if normalizeHost(a) == host {
+			return true
+		}
+	}
+	return false
 }
 
 // matchOrigin checks if the given origin server/port/scheme matches any entry

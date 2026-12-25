@@ -24,6 +24,11 @@ A summary of the options supported by websocketd is included below.
 Interfaces to bind to (e.g. 127.0.0.1 or [::1]). Default: none (may be given multiple times). May be given more than once to bind several interfaces. Every address listens on the same \-\-port.
 .RE
 .PP
+\-\-allowhost=ALLOWHOST
+.RS 4
+Host names to accept over loopback in addition to localhost and loopback IPs, for \-\-sameorigin behind a reverse proxy on the same machine. Default: "" (empty). A comma-separated list of names or IPs, without scheme, port or wildcards. Use it with \-\-sameorigin when a reverse proxy on the same machine forwards the public Host. It applies only to connections that arrive over loopback, and Origin must still match Host. Rejected at startup without \-\-sameorigin. See security model (https://websocketd.com/docs/understanding/security-model/).
+.RE
+.PP
 \-\-anyorigin
 .RS 4
 Explicitly accept any origin (the current default) and silence the origin-policy startup warning. Default: false. States the current permissive-origin default explicitly and silences the origin-policy warning websocketd prints to stderr at startup. Combining it with \-\-sameorigin or \-\-origin is rejected at startup, since those restrict what this flag accepts. A future websocketd release defaults to \-\-sameorigin instead. See security model (https://websocketd.com/docs/understanding/security-model/).
@@ -131,7 +136,7 @@ Perform reverse DNS lookups on remote clients. Default: false. Sets REMOTE_HOST 
 .PP
 \-\-sameorigin
 .RS 4
-Restrict upgrades if origin and host headers differ. Default: false. Accepts an upgrade only when the host and port in the request's Origin header match the host and port in its Host header. A request with no Origin header is treated as origin "file:" and does not match. Combining it with \-\-anyorigin is rejected at startup. See security model (https://websocketd.com/docs/understanding/security-model/).
+Restrict upgrades if origin and host headers differ. Default: false. Accepts an upgrade only when the host and port in the request's Origin header match the host and port in its Host header. A request with no Origin header is treated as origin "file:" and does not match. On a connection that arrives over loopback, Host must also be localhost, a name under it, or a loopback IP, which stops DNS rebinding; \-\-allowhost adds to that list. Combining it with \-\-anyorigin is rejected at startup. See security model (https://websocketd.com/docs/understanding/security-model/).
 .RE
 .PP
 \-\-socketmode=SOCKETMODE

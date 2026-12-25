@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/joewalnes/websocketd/internal/cliflags"
@@ -417,5 +418,32 @@ func TestValidateAnyOrigin(t *testing.T) {
 					tt.anyOrigin, tt.sameOrigin, tt.allowOrigin, err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestParseAllowHosts(t *testing.T) {
+	tests := []struct {
+		in         string
+		sameOrigin bool
+		want       []string
+		wantErr    bool
+	}{
+		{"", false, nil, false},
+		{"", true, nil, false},
+		{"example.com", true, []string{"example.com"}, false},
+		{"example.com,10.0.0.1,::1,[2001:db8::1]", true, []string{"example.com", "10.0.0.1", "::1", "[2001:db8::1]"}, false},
+		{"example.com", false, nil, true},             // does nothing without --sameorigin
+		{"example.com:8080", true, nil, true},         // would never match
+		{"[::1]:8080", true, nil, true},               // likewise
+		{"https://example.com", true, nil, true},      // an origin, not a host
+		{"*.example.com", true, nil, true},            // no wildcards
+		{"example.com,", true, nil, true},             // empty entry
+		{"example.com, example.org", true, nil, true}, // a space is not a separator
+	}
+	for _, tt := range tests {
+		got, err := parseAllowHosts(tt.in, tt.sameOrigin)
+		if (err != nil) != tt.wantErr || strings.Join(got, "|") != strings.Join(tt.want, "|") {
+			t.Errorf("parseAllowHosts(%q, %v) = %q, %v; want %q, error %v", tt.in, tt.sameOrigin, got, err, tt.want, tt.wantErr)
+		}
 	}
 }
