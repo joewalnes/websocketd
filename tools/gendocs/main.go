@@ -96,7 +96,10 @@ var flagNotes = map[string]string{
 
 	"closems": "The value is added to each of the first three steps of the teardown " +
 		"ladder: closing stdin (100 ms), SIGINT (250 ms), and SIGTERM (500 ms). The " +
-		"final SIGKILL step waits a fixed 1000 ms and is not affected. Signals are sent " +
+		"final SIGKILL step waits a fixed 1000 ms and is not affected. If the client " +
+		"disconnects while input it sent is still waiting for the process to read it, " +
+		"that input is given 100 ms plus this value to be read before the ladder " +
+		"begins. Signals are sent " +
 		"whatever the value; 0 means no extra delay, not no signals. See [process " +
 		"lifecycle](/understanding/process-lifecycle/).",
 

@@ -1,5 +1,25 @@
 Unreleased
 
+* Security fix: a client could hold a --maxforks slot forever after
+  disconnecting. If the wrapped program was not reading its stdin and the
+  client had sent more than the pipe would hold (64 KB on most systems),
+  websocketd blocked writing to the program and never acted on the
+  disconnect, with or without --pingms. The program kept running and the
+  slot stayed taken, so a handful of short connections could leave the
+  server answering 429 until it was restarted. A disconnect is now noticed
+  however much input is waiting. That input gets 100 ms plus --closems to be
+  read, and then the program is shut down in the usual way.
+
+  Nothing to do on upgrade for most programs. If yours reads its input
+  slowly and has to receive all of it even when the client leaves early,
+  raise --closems: such a program used to be given unlimited time. A client
+  that stays connected is still never cut off for a slow program.
+
+* Fix: with --pingms, a connected client was dropped if the wrapped program
+  left enough input unread for longer than twice the ping interval.
+  websocketd had stopped reading the connection, so it had not seen the
+  client's pongs, and counted them as missing.
+
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.

@@ -103,6 +103,38 @@ func main() {
 		fmt.Println("started")
 		select {}
 
+	case "hang":
+		// Silent, and never reads stdin. A bare select{} would be reported as
+		// a deadlock by the Go runtime and exit at once, so sleep instead.
+		time.Sleep(10 * time.Minute)
+
+	case "chatty-hang":
+		// Never reads stdin, but keeps writing stdout.
+		for {
+			fmt.Println("tick")
+			time.Sleep(10 * time.Millisecond)
+		}
+
+	case "slow-sink":
+		// Ignores stdin for a while, then copies all of it to a file.
+		time.Sleep(time.Duration(intArg(args, 0, 1000)) * time.Millisecond)
+		f, err := os.Create(strArg(args, 1, ""))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		io.Copy(f, os.Stdin)
+		f.Close()
+
+	case "slow-lengths":
+		// Ignores stdin for a while, then reports the length of each line.
+		time.Sleep(time.Duration(intArg(args, 0, 1000)) * time.Millisecond)
+		scanner := bufio.NewScanner(os.Stdin)
+		scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+		for scanner.Scan() {
+			fmt.Println(len(scanner.Text()))
+		}
+
 	case "crlf":
 		fmt.Print("line1\r\n")
 		fmt.Print("line2\r\n")

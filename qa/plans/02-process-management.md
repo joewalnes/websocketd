@@ -113,6 +113,8 @@ while true; do sleep 0.1; done
 2. Connect, wait for "ready"
 3. Disconnect and time signal delivery
 
+**Automated**: the wait for input still unread when the client disconnects is covered by `TestSlotReleaseHonorsCloseMs` (qa/integration). The signal timing below still needs a human.
+
 **Expected Result**: Signals are delayed according to --closems. SIGINT at 3000ms, SIGTERM at 7500ms, SIGKILL at 15000ms. Process has more time to clean up.
 
 ---

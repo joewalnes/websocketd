@@ -4,6 +4,32 @@ Latest entries first. Record significant decisions, architecture changes, and no
 
 ---
 
+## 2026-12-25 - Noticing a disconnect that is hidden behind unread input
+
+A stdin write to a child that never reads blocks forever, and the relay only
+looked at the WebSocket once that write returned. The slot leaked for good.
+Two things were tried for "see the disconnect anyway", and the shipped answer
+is both, because each fails alone.
+
+Probing by writing (an unsolicited pong, which RFC 6455 allows and which asks
+nothing of the client) works on every platform and even when the receive
+window is full, so the FIN cannot arrive. But writing to a closed socket
+provokes a reset, and the reset throws away input the kernel was still
+holding. A client that sent five messages and left had only four delivered,
+inside a --closems window that promised all of them.
+
+Reading ahead sees an ordinary close without provoking anything, but needs a
+limit, and a client can always send more than the limit. So: read ahead up to
+1 MiB, and probe only once that is full.
+
+The probe has no write deadline on purpose. gorilla makes a timed-out write
+fatal to the connection, which would cut off a client that is only slow.
+
+--closems=0 still allows 100 ms, the same wait the ladder gives after closing
+stdin, so a message sent just before a normal close is not dropped.
+
+---
+
 ## 2026-11-08 - Ship the approved homepage with its short tutorial
 
 The reviewed design puts the counting example back on the homepage. That is

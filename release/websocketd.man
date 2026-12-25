@@ -41,7 +41,7 @@ Serve CGI scripts from this directory over HTTP. Default: "" (empty). Scripts he
 .PP
 \-\-closems=CLOSEMS
 .RS 4
-Extra time added to each of the first three waits before websocketd escalates to the next termination signal. Default: 0. The value is added to each of the first three steps of the teardown ladder: closing stdin (100 ms), SIGINT (250 ms), and SIGTERM (500 ms). The final SIGKILL step waits a fixed 1000 ms and is not affected. Signals are sent whatever the value; 0 means no extra delay, not no signals. See process lifecycle (https://websocketd.com/docs/understanding/process-lifecycle/).
+Extra time added to each of the first three waits before websocketd escalates to the next termination signal. Default: 0. The value is added to each of the first three steps of the teardown ladder: closing stdin (100 ms), SIGINT (250 ms), and SIGTERM (500 ms). The final SIGKILL step waits a fixed 1000 ms and is not affected. If the client disconnects while input it sent is still waiting for the process to read it, that input is given 100 ms plus this value to be read before the ladder begins. Signals are sent whatever the value; 0 means no extra delay, not no signals. See process lifecycle (https://websocketd.com/docs/understanding/process-lifecycle/).
 .RE
 .PP
 \-\-devconsole
