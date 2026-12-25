@@ -1,5 +1,23 @@
 Unreleased
 
+Breaking changes — read before upgrading:
+
+* Breaking change: --sameorigin now rejects a public Host name on a
+  connection that arrives over loopback, with HTTP 403. This closes a hole:
+  it only compared Origin with Host, so a web page could point its own DNS
+  name at 127.0.0.1 (DNS rebinding), send a matching pair, and drive a
+  server meant for local use. Over loopback, Host must now be localhost, a
+  name under it, or a loopback IP. --origin was never open to this.
+
+  You need to act only if you use --sameorigin behind a reverse proxy on
+  the same machine that forwards the public Host. To migrate, name that
+  host with the new --allowhost flag:
+
+      before: --sameorigin
+      after:  --sameorigin --allowhost=example.com
+
+Everything else:
+
 * Security fix: a client could hold a --maxforks slot forever after
   disconnecting. If the wrapped program was not reading its stdin and the
   client had sent more than the pipe would hold (64 KB on most systems),

@@ -58,7 +58,16 @@ Options:
   --sameorigin={true,false}      Restrict (HTTP 403) protocol upgrades unless
                                  the Origin header matches the requested HTTP
                                  Host. A request that sends no Origin header
-                                 does not match. Default: false.
+                                 does not match. On a connection that arrives
+                                 over loopback, Host must also be localhost, a
+                                 name under it, or a loopback IP (this stops DNS
+                                 rebinding); see --allowhost. Default: false.
+
+  --allowhost=host[,...]         Other Host names that --sameorigin accepts over
+                                 loopback. Needed when a reverse proxy on this
+                                 machine forwards the public Host. Names or IPs
+                                 only, without scheme or port. Requires
+                                 --sameorigin. Default: "" (loopback names only)
 
   --anyorigin={true,false}       Explicitly accept upgrades from any origin,
                                  which is the current default behavior, and

@@ -19,6 +19,14 @@ Interfaces to bind to (e.g. 127.0.0.1 or [::1]).
 
 May be given more than once to bind several interfaces. Every address listens on the same --port.
 
+### `--allowhost=ALLOWHOST`
+
+**Default:** `"" (empty)`
+
+Host names to accept over loopback in addition to localhost and loopback IPs, for --sameorigin behind a reverse proxy on the same machine.
+
+A comma-separated list of names or IPs, without scheme, port or wildcards. Use it with --sameorigin when a reverse proxy on the same machine forwards the public Host. It applies only to connections that arrive over loopback, and Origin must still match Host. Rejected at startup without --sameorigin. See [security model](/understanding/security-model/).
+
 ### `--anyorigin`
 
 **Default:** `false`
@@ -187,7 +195,7 @@ Sets REMOTE_HOST to the result of a reverse DNS lookup of the client's address i
 
 Restrict upgrades if origin and host headers differ.
 
-Accepts an upgrade only when the host and port in the request's Origin header match the host and port in its Host header. A request with no Origin header is treated as origin "file:" and does not match. Combining it with --anyorigin is rejected at startup. See [security model](/understanding/security-model/).
+Accepts an upgrade only when the host and port in the request's Origin header match the host and port in its Host header. A request with no Origin header is treated as origin "file:" and does not match. On a connection that arrives over loopback, Host must also be localhost, a name under it, or a loopback IP, which stops DNS rebinding; --allowhost adds to that list. Combining it with --anyorigin is rejected at startup. See [security model](/understanding/security-model/).
 
 ### `--socketmode=SOCKETMODE`
 

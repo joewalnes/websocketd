@@ -165,9 +165,17 @@ var flagNotes = map[string]string{
 
 	"sameorigin": "Accepts an upgrade only when the host and port in the request's " +
 		"Origin header match the host and port in its Host header. A request with no " +
-		"Origin header is treated as origin \"file:\" and does not match. Combining it " +
+		"Origin header is treated as origin \"file:\" and does not match. On a connection " +
+		"that arrives over loopback, Host must also be localhost, a name under it, or a " +
+		"loopback IP, which stops DNS rebinding; --allowhost adds to that list. Combining it " +
 		"with --anyorigin is rejected at startup. See [security " +
 		"model](/understanding/security-model/).",
+
+	"allowhost": "A comma-separated list of names or IPs, without scheme, port or " +
+		"wildcards. Use it with --sameorigin when a reverse proxy on the same machine " +
+		"forwards the public Host. It applies only to connections that arrive over " +
+		"loopback, and Origin must still match Host. Rejected at startup without " +
+		"--sameorigin. See [security model](/understanding/security-model/).",
 
 	"passenv": "The default is PATH plus the platform's shared library search path: " +
 		"PATH,LD_LIBRARY_PATH on Linux, PATH,DYLD_LIBRARY_PATH on macOS, and " +

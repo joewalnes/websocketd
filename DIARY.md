@@ -43,6 +43,23 @@ collision, so that path is given a filtered copy of the request.
 
 ---
 
+## 2026-12-25 - --sameorigin checks Host over loopback, and --allowhost
+
+The check keys on the address a connection arrived at, not on what the
+listener was bound to. The default binds every interface, and a page rebound
+to 127.0.0.1 reaches that server just as well as one bound to loopback, so
+going by --address would have left the most common setup open.
+
+A same-machine proxy is indistinguishable from a rebound browser at this
+level, so it has to be named. Joe chose a list (--allowhost) over a boolean,
+which would have reopened the hole for that server, and over giving --origin
+a second meaning.
+
+Rebinding to a LAN address stays open. There is no way to tell the
+operator's own names from the attacker's without being told.
+
+---
+
 ## 2026-11-08 - Ship the approved homepage with its short tutorial
 
 The reviewed design puts the counting example back on the homepage. That is

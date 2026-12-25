@@ -62,6 +62,8 @@ Each of these is caught before any listener is opened.
 | `--socketmode` above `0777` | `--socketmode "1000" has bits beyond permission bits (keep it within 0777)` |
 | `--socketmode` that is not octal | `--socketmode "abc" is not an octal permission mode (e.g. 0700)` |
 | `--anyorigin` together with `--sameorigin` or `--origin` | `--anyorigin means 'accept any origin' and cannot be combined with --sameorigin or --origin, which restrict it` |
+| `--allowhost` without `--sameorigin` | `--allowhost requires --sameorigin (it adds to the hosts that --sameorigin accepts over loopback)` |
+| `--allowhost` entry with a scheme, port, wildcard or space, or an empty one | `--allowhost entry "..." is not a plain host name or IP (leave out the scheme and port; wildcards are not supported)` |
 | `COMMAND` not found on `PATH` | `unable to locate specified COMMAND '...' in OS path` |
 | Both `COMMAND` and `--dir` given | `ambiguous: provided COMMAND and --dir argument, please only specify one` |
 | `--dir` does not exist | `could not find your script dir '...'` |
