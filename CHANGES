@@ -1,5 +1,8 @@
 Unreleased
 
+* Release: add Windows ARM64 (windows_arm64) to the release binary matrix
+  and CI test workflow (issue #480).
+
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.

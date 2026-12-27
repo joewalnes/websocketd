@@ -16,21 +16,29 @@ jobs:
         include:
           - os: ubuntu-latest        # Linux x86_64
             go: 'stable'
+            race: '-race'
           - os: ubuntu-latest        # Linux x86_64, go.mod minimum version
             go: '1.21'
+            race: '-race'
           - os: ubuntu-24.04-arm     # Linux ARM64
             go: 'stable'
+            race: '-race'
           - os: macos-latest         # macOS ARM64
             go: 'stable'
+            race: '-race'
           - os: windows-latest       # Windows x86_64
             go: 'stable'
+            race: '-race'
+          - os: windows-11-arm       # Windows ARM64 (Go does not support -race on windows/arm64)
+            go: 'stable'
+            race: ''
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-      - run: go test -race ./... -timeout=120s
+      - run: go test ${{ matrix.race }} ./... -timeout=120s
 
   lint:
     runs-on: ubuntu-latest
