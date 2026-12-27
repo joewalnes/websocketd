@@ -14,7 +14,8 @@ Every release publishes a binary for each supported platform on the
 the latest release, pick the archive matching your operating system and
 processor architecture, and download it. Builds are published for Linux
 on 32-bit and 64-bit x86 and on 32-bit and 64-bit ARM, for macOS on Intel
-and Apple Silicon, and for Windows on 32-bit and 64-bit x86.
+and Apple Silicon, and for Windows on 32-bit and 64-bit x86. Windows on
+64-bit ARM is included from version 0.5.0.
 
 Unpack the archive and move the binary onto your `PATH`:
 
