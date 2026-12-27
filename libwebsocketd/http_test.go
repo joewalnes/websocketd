@@ -199,6 +199,20 @@ func TestMatchOrigin(t *testing.T) {
 		{"empty list", "example.com", "80", "http", []string{}, false},
 		{"short origin string", "x", "80", "http", []string{"x"}, true},
 		{"empty entry never matches", "example.com", "80", "http", []string{""}, false},
+		{"upper case in entry", "example.com", "443", "https", []string{"https://Example.COM"}, true},
+		{"upper case in entry with port", "example.com", "81", "http", []string{"Example.com:81"}, true},
+		{"upper case in wildcard entry", "example.com", "8080", "http", []string{"Example.com:*"}, true},
+		{"upper case in origin", "Example.com", "80", "http", []string{"example.com"}, true},
+		{"ipv6 wildcard entry", "::1", "3000", "http", []string{"[::1]:*"}, true},
+		{"ipv6 wildcard entry, origin without port", "[::1]", "80", "http", []string{"[::1]:*"}, true},
+		{"ipv6 schemeful wildcard entry", "::1", "3000", "http", []string{"http://[::1]:*"}, true},
+		{"ipv6 portless entry, origin with default port", "::1", "80", "http", []string{"[::1]"}, true},
+		{"ipv6 entry with default port, origin without port", "[::1]", "80", "http", []string{"[::1]:80"}, true},
+		{"ipv6 portless entry rejects other port", "::1", "3000", "http", []string{"[::1]"}, false},
+		{"ipv6 wildcard rejects other host", "::2", "3000", "http", []string{"[::1]:*"}, false},
+		{"empty brackets reject a missing origin", "", "80", "file", []string{"[]"}, false},
+		{"empty brackets with wildcard reject a missing origin", "", "80", "file", []string{"[]:*"}, false},
+		{"brackets around a name are not dropped", "example.com", "80", "http", []string{"[example.com]"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
