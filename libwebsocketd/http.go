@@ -844,6 +844,7 @@ func checkOrigin(req *http.Request, config *Config, log *LogScope) (err error) {
 // to match any port implicitly, so a single allowlisted host also vouched
 // for whatever else happened to listen on its other ports.
 func matchOrigin(originServer, originPort, originScheme string, allowedOrigins []string) bool {
+	originServer = normalizeOriginHost(originServer)
 	for _, allowed := range allowedOrigins {
 		// Strip an explicit ":*" wildcard before anything else — url.Parse
 		// rejects it as an invalid port, so it must not reach the scheme
@@ -869,7 +870,7 @@ func matchOrigin(originServer, originPort, originScheme string, allowedOrigins [
 		// Explicit wildcard: any port on this host.
 		if anyPort {
 			allowServer, _, err := tellHostPort(allowed, false)
-			if err == nil && allowServer == originServer {
+			if err == nil && normalizeOriginHost(allowServer) == originServer {
 				return true
 			}
 			continue
@@ -879,7 +880,7 @@ func matchOrigin(originServer, originPort, originScheme string, allowedOrigins [
 		// port is an error from SplitHostPort — as is a bare bracketed IPv6
 		// literal — which falls through to the portless handling below.
 		if host, port, err := net.SplitHostPort(allowed); err == nil {
-			if port != "" && host == originServer && port == originPort {
+			if port != "" && normalizeOriginHost(host) == originServer && port == originPort {
 				return true
 			}
 			continue
@@ -889,7 +890,7 @@ func matchOrigin(originServer, originPort, originScheme string, allowedOrigins [
 		// default port of a scheme the entry accepts (either scheme when the
 		// entry itself carries none).
 		allowServer, _, err := tellHostPort(allowed, false)
-		if err != nil || allowServer != originServer {
+		if err != nil || normalizeOriginHost(allowServer) != originServer {
 			continue
 		}
 		if originPort == "80" && (allowedScheme == "" || allowedScheme == "http") {
@@ -900,6 +901,19 @@ func matchOrigin(originServer, originPort, originScheme string, allowedOrigins [
 		}
 	}
 	return false
+}
+
+// normalizeOriginHost returns the one spelling of a host that matchOrigin
+// compares. Host names are case-insensitive, and browsers send them in lower
+// case. An IPv6 literal loses its brackets in net.SplitHostPort only when a
+// port follows, so "[::1]" and "[::1]:3000" would otherwise name two hosts.
+// Brackets around anything else stay: "[]" must not become the empty host of
+// a request without an Origin header.
+func normalizeOriginHost(host string) string {
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") && strings.Contains(host, ":") {
+		host = host[1 : len(host)-1]
+	}
+	return strings.ToLower(host)
 }
 
 func tellHostPort(host string, ssl bool) (server, port string, err error) {

@@ -4,6 +4,12 @@ Unreleased
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.
 
+* Fix: --origin entries are now matched whatever the spelling of the host.
+  An entry with an upper case letter (https://MyApp.example.com) never
+  matched, because browsers send the host in lower case. An IPv6 entry with
+  the port wildcard ([::1]:*) never matched an origin with a port. Both got
+  HTTP 403. Scheme and port matching are unchanged.
+
 Version 0.5.0 (Apr 26, 2026)
 
 Breaking changes — read before upgrading:
