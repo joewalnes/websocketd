@@ -53,6 +53,12 @@ Everything else:
   120 seconds. WebSocket connections are not affected, however long they are
   silent, and neither is a request still being served.
 
+* Fix: --origin entries are now matched whatever the spelling of the host.
+  An entry with an upper case letter (https://MyApp.example.com) never
+  matched, because browsers send the host in lower case. An IPv6 entry with
+  the port wildcard ([::1]:*) never matched an origin with a port. Both got
+  HTTP 403. Scheme and port matching are unchanged.
+
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.

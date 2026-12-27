@@ -363,6 +363,26 @@ func TestSEC014_OriginPortMatching(t *testing.T) {
 	}
 }
 
+// TestSEC019_OriginHostSpelling verifies that an --origin entry matches the
+// host it names however that host is spelled: browsers send it in lower case,
+// and an IPv6 host loses its brackets only when a port follows.
+func TestSEC019_OriginHostSpelling(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ allowed, origin string }{
+		{"https://MyApp.example.com", "https://myapp.example.com"},
+		{"MyApp.example.com:*", "https://myapp.example.com:8443"},
+		{"[::1]:*", "http://[::1]:3000"},
+	}
+	for _, tt := range tests {
+		s := startServerOpts(t, []string{"--origin=" + tt.allowed}, "echo")
+		headers := http.Header{}
+		headers.Set("Origin", tt.origin)
+		if _, _, err := s.TryConnect("/", headers); err != nil {
+			t.Errorf("--origin=%s must accept %s: %v", tt.allowed, tt.origin, err)
+		}
+	}
+}
+
 // TestSEC015_OriginPolicyWarning verifies the hard-to-miss startup warning:
 // with no origin policy configured, websocketd must say so loudly, explain the
 // options, and announce the future --sameorigin default (audit finding A2).
