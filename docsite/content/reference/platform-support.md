@@ -23,6 +23,7 @@ Each release ships a zip archive per platform, containing the binary,
 | macOS | arm64 (Apple silicon) | `darwin_arm64` |
 | Windows | 386 | `windows_386` |
 | Windows | amd64 | `windows_amd64` |
+| Windows | arm64 | `windows_arm64` |
 
 The `linux_arm` binary is built for ARMv5, so it runs on every Raspberry
 Pi model.

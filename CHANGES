@@ -80,6 +80,9 @@ Everything else:
   strict had broken it. An entry with no host, such as ":80", no longer
   accepts requests that have no Origin header.
 
+* Release: Windows ARM64 (windows_arm64) joins the published binaries, and CI
+  runs the test suite on it (issue #480).
+
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.
