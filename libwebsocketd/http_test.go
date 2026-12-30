@@ -180,6 +180,14 @@ func TestMatchOrigin(t *testing.T) {
 		{"wildcard entry matches any port", "example.com", "8080", "http", []string{"example.com:*"}, true},
 		{"wildcard entry matches default port", "example.com", "80", "http", []string{"example.com:*"}, true},
 		{"schemeful wildcard entry", "example.com", "8443", "https", []string{"https://example.com:*"}, true},
+		// A port written alongside ":*" is redundant, not contradictory: ":*"
+		// means any port, so the port is ignored rather than narrowing the
+		// entry. Settled deliberately -- an operator writing "example.com:443:*"
+		// gets what ":*" promises. Pinned so a later reading of #473's strict
+		// port matching does not quietly turn it into a refusal.
+		{"port alongside wildcard still means any port", "example.com", "8080", "http", []string{"example.com:443:*"}, true},
+		{"port alongside wildcard matches the written port too", "example.com", "443", "http", []string{"example.com:443:*"}, true},
+		{"port alongside wildcard still requires the host", "other.com", "8080", "http", []string{"example.com:443:*"}, false},
 		{"schemeful wildcard rejects other scheme", "example.com", "8443", "http", []string{"https://example.com:*"}, false},
 		{"schemeful portless entry rejects other port", "example.com", "8443", "https", []string{"https://example.com"}, false},
 		{"exact host and port", "example.com", "81", "http", []string{"example.com:81"}, true},

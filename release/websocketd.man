@@ -1,6 +1,6 @@
 .\" Manpage for websocketd.
 .\" Contact abc@alexsergeyev.com to correct errors or typos.
-.TH websocketd 1 "9 Jul 2026" "0.5.0" "websocketd man page"
+.TH websocketd 1 "unreleased" "unreleased" "websocketd man page"
 .SH NAME
 websocketd \- turns any program that uses STDIN/STDOUT into a WebSocket server.
 .SH SYNOPSIS
@@ -96,7 +96,7 @@ Max inbound WebSocket message size in bytes (0 = unlimited). Default: 1048576. A
 .PP
 \-\-origin=ORIGIN
 .RS 4
-Restrict upgrades if origin does not match the list. Default: "" (empty). Entries are comma-separated. An entry with no scheme (just host[:port]) matches both http and https origins; an entry prefixed "https://" matches https only. An entry with an explicit port matches that port only. An entry with no port matches only the default port of a scheme it accepts, 80 for http and 443 for https. Appending ":*" to an entry matches any port on that host (issue #473). Combining this flag with \-\-anyorigin is rejected at startup. See security model (https://websocketd.com/docs/understanding/security-model/).
+Restrict upgrades if origin does not match the list. Default: "" (empty). Entries are comma-separated. An entry with no scheme (just host[:port]) matches both http and https origins; an entry prefixed "https://" matches https only. An entry with an explicit port matches that port only. An entry with no port matches only the default port of a scheme it accepts, 80 for http and 443 for https. Appending ":*" to an entry matches any port on that host (issue #473); a port written alongside it is redundant rather than narrowing, so example.com:443:* accepts every port exactly as example.com:* does. Combining this flag with \-\-anyorigin is rejected at startup. See security model (https://websocketd.com/docs/understanding/security-model/).
 .RE
 .PP
 \-\-passenv=PASSENV

@@ -348,7 +348,7 @@ func parseCommandLine() *Config {
 	// Resolve command or script directory
 	args := fv.FS.Args()
 	if len(args) < 1 && config.ScriptDir == "" && config.StaticDir == "" && config.CgiDir == "" {
-		exitWithUsageError(fmt.Errorf("Please specify COMMAND or provide --dir, --staticdir or --cgidir argument."))
+		exitWithUsageError(fmt.Errorf("specify COMMAND, or provide --dir, --staticdir or --cgidir"))
 	}
 
 	if len(args) > 0 {

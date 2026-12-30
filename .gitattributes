@@ -1,0 +1,16 @@
+# Normalise line endings so a file's byte count does not depend on the
+# platform that checked it out. libwebsocketd/console.html is embedded in
+# the binary and size-budgeted by a test; a CRLF checkout added one byte
+# per line and pushed it over budget on Windows CI.
+* text=auto eol=lf
+
+# Binary assets: never touched.
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.svg binary
+
+# These Windows examples are deliberately CRLF; cmd.exe and cscript want it.
+examples/windows-jscript/** eol=crlf
+examples/windows-vbscript/** eol=crlf
+*.cmd eol=crlf

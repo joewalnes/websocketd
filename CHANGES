@@ -10,7 +10,7 @@ Unreleased
   the port wildcard ([::1]:*) never matched an origin with a port. Both got
   HTTP 403. Scheme and port matching are unchanged.
 
-Version 0.5.0 (Apr 26, 2026)
+Version 0.5.0 (Sep 7, 2026)
 
 Breaking changes — read before upgrading:
 
@@ -37,6 +37,37 @@ Breaking changes — read before upgrading:
   --sslca if TLS isn't wanted on this listener.
 
 Everything else:
+
+* Fix: the release build derived its patch number by asking the public
+  remote for the highest already-published tag, so it described the previous
+  release rather than the one being built -- the tag is not pushed until
+  after the build -- and fell back to patch 0 whenever the remote was
+  unreachable. It now reads the annotated tag on HEAD, and refuses to build
+  without one instead of guessing. Override with "make RELEASE_VERSION=x.y.z"
+  to build a customized version.
+
+* Fix: in the default line mode, output from the wrapped program was
+  assembled in memory until a newline arrived, with no limit. A program
+  that streams without newlines -- cat of a large or binary file, say --
+  held its whole run in RAM, once per connection and up to --maxforks of
+  them. One un-newlined run is now capped at 1 MiB, matching the default
+  --maxframesize, so neither direction can be made to buffer without
+  bound; anything past the cap is delivered in pieces. The same defect was
+  fixed for stderr earlier in this release, and binary mode has always
+  read in bounded chunks -- line mode, the default, was the path left
+  uncapped. Lines shorter than 1 MiB, which in practice is all of them,
+  keep their framing exactly.
+
+* Security fix: the static file server confirmed a file was inside
+  --staticdir by resolving its path a second time, after it had already
+  opened it. A symlink in the served tree repointed between those two steps
+  passed the check while the handle still referred to whatever the link had
+  named a moment earlier, so a file from outside the directory was served.
+  The check now compares the identity of the descriptor being served against
+  the path it approved, and refuses a mismatch. Reachable only where
+  something other than the operator can write into the served tree -- an
+  upload directory, a shared mount -- which is the case the symlink boundary
+  exists for. Nothing to do on upgrade.
 
 * The examples/c# and examples/f# directories are now examples/csharp and
   examples/fsharp. A "#" starts the fragment in a URL, so any link to a
@@ -67,8 +98,18 @@ Everything else:
 
 * Fix: --staticdir no longer serves the source code of the scripts
   websocketd was told to execute. A file inside the --dir tree or inside
-  the --cgidir tree is now refused with 404 however the URL reaches it,
-  including through a symlink from elsewhere in the static tree.
+  the --cgidir tree is now refused with 404 whatever URL reaches it,
+  including a symlink from elsewhere in the static tree, a differently
+  cased path, or one that walks up out of a directory and back into it.
+  The refusal is decided by which directory the file is really in, not by
+  the shape of the URL.
+
+  One layout is exempt: a --staticdir that names one of those directories
+  itself, or a directory inside one. --dir=. --staticdir=. is the oldest
+  demo layout in the project and excluding the script tree there would
+  leave the static handler nothing at all to serve, so scripts are still
+  served as source in that case. If that is not what you want, put the
+  static files and the scripts in separate directories.
 
   Both flags were affected. --dir, the more commonly used of the two, was
   the worse case: with --staticdir=/PAGE --dir=/PAGE/scripts, a plain GET

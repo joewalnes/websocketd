@@ -54,9 +54,16 @@ domain and must not be deleted or renamed.
 The docs site (`docsite/`, served at websocketd.com/docs) is the only surface
 allowed to be long; the others are short *because* it exists.
 
-- `--help` is the single source of truth for flag text. `tools/gendocs`
-  generates the man page and `reference/cli-flags` from it. Never hand-write
-  a third copy.
+- `internal/cliflags` is the single source of truth for flag *definitions*
+  (name, default, usage). `tools/gendocs` generates the man page and
+  `reference/cli-flags` from it, and the `docsdrift` CI job fails if either
+  generated file is hand-edited.
+- `help.go` is the copy that is **not** generated. The flag library's own
+  help output is not presentable, so the `--help` text is written by hand
+  there and nothing checks it against the flag set. Adding or changing a
+  flag means editing `help.go` too, and `tools/gendocs`'s notes table if the
+  flag needs prose beyond its usage string. This is the copy that has
+  drifted before; until it is generated, it is on you to keep it true.
 - `README.md` serves two readers briefly, one evaluating and one about to
   build, and points onward for everything else.
 - `website/index.html` is marketing and orientation, with the compact
@@ -148,7 +155,7 @@ Never merge on an agent's report. Run this yourself, in a throwaway worktree
 on the agent's branch — never in the shared checkout:
 
 ```bash
-go build ./...
+go build -o /tmp/wsd-verify .   # ./... builds nothing you can run
 go test -count=1 ./...          # -race as well for concurrency changes
 ```
 
@@ -161,9 +168,17 @@ For anything a user would *notice*, also drive the real binary:
 ```bash
 # pick a free port; never a fixed one (see singletons)
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')
-./websocketd --port=$PORT --devconsole ./qa/integration/testcmd echo
+go build -o /tmp/wsd-testcmd ./qa/integration/testcmd   # a source dir, not an executable
+/tmp/wsd-verify --port=$PORT --devconsole /tmp/wsd-testcmd echo
 curl -sS -D- "http://127.0.0.1:$PORT/" | head -40
 ```
+
+Both `-o` steps matter. `go build ./...` compiles and discards, leaving no
+binary; and `./qa/integration/testcmd` is a package directory, so naming it
+as COMMAND fails with `unable to locate specified COMMAND`. The quiet failure
+is worse than either: a stale `./websocketd` left in the tree from an earlier
+build will absorb both mistakes and you will verify six-day-old code. Build to
+a path outside the repo so there is nothing stale to reach for.
 
 For dev-console changes the drive must be a **real browser**, not curl.
 `qa/browser` is its own Go module (own `go.mod`), the same pattern as
@@ -269,10 +284,20 @@ and `website/index.html` rather than duplicating files.
 
 ## Structure
 
-- `main.go` — entry point, flag parsing
-- `config.go` — configuration types
-- `help.go` — help text
-- `version.go` — version info
+- `main.go` — entry point, listener wiring
+- `config.go` — flag parsing and validation
+- `help.go` — hand-written `--help` text (see "Which surface does it go on")
+- `version.go` — version info, stamped via ldflags at release time
 - `libwebsocketd/` — core library (WebSocket handling, HTTP, process management)
+- `internal/cliflags/` — the flag definitions `main` and `tools/gendocs` share
+- `tools/gendocs/` — generates the man page and `reference/cli-flags`
+- `qa/integration/` — black-box tests driving the built binary (root module)
+- `qa/browser/` — chromedp dev-console tests (**own** `go.mod`)
+- `qa/capture/` — screenshot/video tool for the docs (**own** `go.mod`)
+- `qa/plans/` — the manual/procedural test plan
+- `docsite/` — the Hugo docs site served at websocketd.com/docs
+- `website/` — the marketing homepage (see "Documentation")
+- `bench/` — k6 benchmark harness
+- `docs-archive/` — spent planning documents; nothing here is published
 - `examples/` — example scripts in various languages
 - `release/` — release/packaging scripts

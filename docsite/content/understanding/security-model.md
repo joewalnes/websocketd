@@ -276,6 +276,30 @@ command line, and only those. A second copy of the same scripts
 elsewhere under `--staticdir` is an ordinary file as far as websocketd
 is concerned.
 
+Two ways of naming a file sit outside what resolving a path can settle.
+Both need someone other than you to be able to write into a served
+directory.
+
+A hard link is not a symlink. It is a second name for the same file, and
+to any check that works on paths it is indistinguishable from an ordinary
+one. A hard link inside `--staticdir` or `--cgidir` pointing at a file
+elsewhere on the same filesystem is served or executed as though it
+belonged there, because as far as the filesystem is concerned it does.
+
+The CGI path has a narrower version of the same problem, in time rather
+than in naming. websocketd confirms a script is inside `--cgidir` and
+then runs it, and the kernel resolves the path again at that moment. A
+symlink repointed in between passes the check and runs the new target.
+The static handler does not have this gap: it compares the file it is
+about to send against the one it approved. Reaching it through CGI needs
+write access to `--cgidir`, and anyone with that can drop a script there
+directly, so it opens nothing that was not open already.
+
+Both come back to the same assumption. The refusals above decide how a
+file may be reached, and they take the tree itself to be yours. A
+directory that accepts uploads, or that is shared with a less trusted
+process, is not that tree. Serve from one that is.
+
 The one thing that remains entirely the operator's responsibility is
 exposure itself. websocketd binds where you tell it to, and binding to a
 public interface is a decision to accept connections from the internet.

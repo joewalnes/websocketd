@@ -84,6 +84,9 @@ jobs:
           mkdir -p _site
           cp -R website/. _site/
           mkdir -p _site/docs
+          # llms.txt is a site-root convention, so serve it from / as well
+          # as /docs/. Its own entries are /docs/-prefixed either way.
+          cp docsite/static/llms.txt _site/llms.txt
           cp -R docsite/public/. _site/docs/
 
       - uses: actions/configure-pages@v5
@@ -143,6 +146,9 @@ jobs:
           mkdir -p _site
           cp -R website/. _site/
           mkdir -p _site/docs
+          # llms.txt is a site-root convention, so serve it from / as well
+          # as /docs/. Its own entries are /docs/-prefixed either way.
+          cp docsite/static/llms.txt _site/llms.txt
           cp -R docsite/public/. _site/docs/
       - name: Check links
         uses: lycheeverse/lychee-action@v2

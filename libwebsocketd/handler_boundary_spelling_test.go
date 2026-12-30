@@ -94,12 +94,18 @@ func spellingTree(t *testing.T) (base, page string) {
 	if err := os.WriteFile(filepath.Join(base, "OUT", "loot.txt"), []byte("TOP SECRET"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	// The alias links deliberately spell PAGE as "page" -- that case variance
+	// is the subject of TestCheckPathBoundarySpellingOfTheSameDirectory, which
+	// skips on a case-sensitive filesystem. The escape links must NOT vary case:
+	// their subject is escaping the boundary, which has nothing to do with
+	// spelling, and a lowercase "out" made them dangling symlinks on Linux so
+	// sameFile() aborted the test before a single assertion ran.
 	links := []struct{ target, name string }{
 		{filepath.Join("sub", "x.txt"), "alias-samecase.txt"},
 		{filepath.Join(base, "page", "sub", "x.txt"), "alias-abs.txt"},
 		{filepath.Join("..", "page", "sub", "x.txt"), "alias-rel.txt"},
-		{filepath.Join(base, "out", "loot.txt"), "escape-abs.txt"},
-		{filepath.Join("..", "out", "loot.txt"), "escape-rel.txt"},
+		{filepath.Join(base, "OUT", "loot.txt"), "escape-abs.txt"},
+		{filepath.Join("..", "OUT", "loot.txt"), "escape-rel.txt"},
 	}
 	for _, l := range links {
 		if err := os.Symlink(l.target, filepath.Join(page, l.name)); err != nil {
