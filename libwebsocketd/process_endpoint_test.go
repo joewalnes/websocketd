@@ -7,7 +7,12 @@ package libwebsocketd
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"os"
 	"runtime"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -359,5 +364,92 @@ func TestStdoutOrdinaryLinesAreNotSplit(t *testing.T) {
 		if !ok || string(msg) != want {
 			t.Fatalf("got %q (ok=%v), want %q", msg, ok, want)
 		}
+	}
+}
+
+// stderrHelperLines is how many lines TestStderrHelperProcess writes. At 75
+// bytes each they are more than relayStderr reads at once (4KB), and little
+// enough that the rest fits in the pipe on every platform. So the program can
+// exit while websocketd still has some of them to read.
+const stderrHelperLines = 100
+
+// TestStderrHelperProcess is not a test. It is the program launched by
+// launchStderrHelper: it says it is ready, waits for the end of its input if
+// asked to, and reports on stderr as the last thing it does.
+func TestStderrHelperProcess(t *testing.T) {
+	mode := os.Getenv("WEBSOCKETD_STDERR_HELPER")
+	if mode == "" {
+		t.Skip("helper process for the stderr tests")
+	}
+	fmt.Println("ready")
+	if mode == "wait" {
+		io.Copy(io.Discard, os.Stdin)
+	}
+	os.Stderr.WriteString(strings.Repeat(strings.Repeat("x", 74)+"\n", stderrHelperLines))
+	os.Exit(1)
+}
+
+func launchStderrHelper(t *testing.T, mode string) *LaunchedProcess {
+	t.Helper()
+	env := append(os.Environ(), "WEBSOCKETD_STDERR_HELPER="+mode)
+	lp, err := launchCmd(os.Args[0], []string{"-test.run=^TestStderrHelperProcess$"}, env)
+	if err != nil {
+		t.Fatalf("launchCmd failed: %v", err)
+	}
+	return lp
+}
+
+// slowStderrLog counts the stderr lines that reach the log, and takes a
+// moment over each one, as a terminal or a busy log collector does.
+func slowStderrLog(lines *atomic.Int32) *LogScope {
+	return RootLogScope(LogDebug, func(_ *LogScope, _ LogLevel, _ string, category string, _ string, _ ...interface{}) {
+		if category == "stderr" {
+			time.Sleep(2 * time.Millisecond)
+			lines.Add(1)
+		}
+	})
+}
+
+func expectAllStderrLogged(t *testing.T, lines *atomic.Int32) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for lines.Load() < stderrHelperLines && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := lines.Load(); got != stderrHelperLines {
+		t.Errorf("%d of %d stderr lines reached the log", got, stderrHelperLines)
+	}
+}
+
+// TestStderrLoggedAfterProcessExit covers a program that reports an error and
+// exits. Its stdout closes, which ends the session, while the report is still
+// in the stderr pipe.
+func TestStderrLoggedAfterProcessExit(t *testing.T) {
+	var lines atomic.Int32
+	pe := NewProcessEndpoint(launchStderrHelper(t, "exit"), false, slowStderrLog(&lines), false)
+	pe.StartReading()
+	for range pe.Output() {
+	}
+	pe.Terminate()
+	expectAllStderrLogged(t, &lines)
+}
+
+// TestStderrLoggedAfterDisconnect covers a program that writes to stderr while
+// it shuts down after the client has left. --passstderr has nobody to forward
+// that to, but it belongs in the log with the flag just as without it.
+func TestStderrLoggedAfterDisconnect(t *testing.T) {
+	for _, passStderr := range []bool{false, true} {
+		t.Run(fmt.Sprintf("passstderr=%v", passStderr), func(t *testing.T) {
+			var lines atomic.Int32
+			pe := NewProcessEndpoint(launchStderrHelper(t, "wait"), false, slowStderrLog(&lines), passStderr)
+			// Leave the program time to finish by itself once stdin closes.
+			pe.closetime = 5 * time.Second
+			pe.StartReading()
+			if _, ok := recvTimeout(t, pe.Output(), 10*time.Second); !ok {
+				t.Fatal("the helper process never got ready")
+			}
+			pe.Terminate()
+			expectAllStderrLogged(t, &lines)
+		})
 	}
 }

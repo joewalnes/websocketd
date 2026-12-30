@@ -7,6 +7,7 @@ package libwebsocketd
 
 import (
 	"io"
+	"os"
 	"os/exec"
 )
 
@@ -29,11 +30,17 @@ func launchCmd(commandName string, commandArgs []string, env []string) (*Launche
 		return nil, err
 	}
 
-	stderr, err := cmd.StderrPipe()
+	// Not cmd.StderrPipe: cmd.Wait closes that one as soon as the process has
+	// exited, along with any output still waiting in it, and the last thing a
+	// failing program writes is usually the reason why. ProcessEndpoint closes
+	// this one, once it has been read.
+	stderr, stderrWriter, err := os.Pipe()
 	if err != nil {
 		stdout.Close()
 		return nil, err
 	}
+	defer stderrWriter.Close() // the child has its own copy once started
+	cmd.Stderr = stderrWriter
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
