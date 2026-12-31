@@ -153,7 +153,9 @@ var flagNotes = map[string]string{
 		"with no port matches only the default port of a scheme it accepts, 80 for http " +
 		"and 443 for https. Appending \":*\" to an entry matches any port on that host " +
 		"(issue #473); a port written alongside it is redundant rather than narrowing, so " +
-		"example.com:443:* accepts every port exactly as example.com:* does. Combining " +
+		"example.com:443:* accepts every port exactly as example.com:* does. An entry " +
+		"that could never match, such as one with a path, a trailing slash or a host " +
+		"wildcard, is refused at startup. Combining " +
 		"this flag with --anyorigin is rejected at startup. See " +
 		"[security model](/understanding/security-model/).",
 

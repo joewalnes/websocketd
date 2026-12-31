@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -363,10 +364,10 @@ func TestSEC014_OriginPortMatching(t *testing.T) {
 	}
 }
 
-// TestSEC019_OriginHostSpelling verifies that an --origin entry matches the
+// TestSEC025_OriginHostSpelling verifies that an --origin entry matches the
 // host it names however that host is spelled: browsers send it in lower case,
 // and an IPv6 host loses its brackets only when a port follows.
-func TestSEC019_OriginHostSpelling(t *testing.T) {
+func TestSEC025_OriginHostSpelling(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ allowed, origin string }{
 		{"https://MyApp.example.com", "https://myapp.example.com"},
@@ -583,5 +584,17 @@ func TestSEC023_AllowHostNeedsSameOrigin(t *testing.T) {
 	_, stderr, code := runWebsocketd(t, "--port="+itoa(freePort(t)), "--allowhost=example.com", testcmdBin, "echo")
 	if code != 1 || !strings.Contains(stderr, "--allowhost") || !strings.Contains(stderr, "--sameorigin") {
 		t.Errorf("expected exit code 1 and an explanation on stderr, got code %d, stderr %q", code, stderr)
+	}
+}
+
+// TestSEC024_OriginEntryThatCannotMatch: ignoring such an entry would leave
+// the operator with nothing but 403s to work from.
+func TestSEC024_OriginEntryThatCannotMatch(t *testing.T) {
+	t.Parallel()
+	for _, entry := range []string{"https://example.com/", "*.example.com", "::1"} {
+		_, stderr, code := runWebsocketd(t, "--port="+itoa(freePort(t)), "--origin=http://ok.example.com,"+entry, testcmdBin, "echo")
+		if code != 1 || !strings.Contains(stderr, strconv.Quote(entry)) || !strings.Contains(stderr, "never match") {
+			t.Errorf("--origin=...,%s: want exit code 1 and an explanation on stderr, got code %d, stderr %q", entry, code, stderr)
+		}
 	}
 }

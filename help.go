@@ -87,7 +87,9 @@ Options:
                                  https). Append ":*" to an entry to match any
                                  port. An entry without a scheme matches BOTH
                                  http and https origins; prefix "https://" to
-                                 require TLS. Default: "" (allow any origin)
+                                 require TLS. An entry that could never match,
+                                 such as one with a path or a trailing slash,
+                                 is refused. Default: "" (allow any origin)
 
   --ssl                          Listen for HTTPS socket instead of HTTP.
   --sslcert=FILE                 All three options must be used or all of

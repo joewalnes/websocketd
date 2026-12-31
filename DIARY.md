@@ -43,6 +43,20 @@ collision, so that path is given a filtered copy of the request.
 
 ---
 
+## 2026-12-31 - --origin entries are parsed once, and refused if they cannot match
+
+#482 fixed two spellings that never matched. Comparing strings had left more:
+a trailing slash, a host wildcard, a bare ::1. All failed closed, so nothing
+got in, but the operator saw only 403s. One parser now serves both the startup
+check and the matcher, so an entry that is accepted is one that can match.
+
+Lowering is ASCII only. strings.ToLower maps the Kelvin sign to k, which would
+make two different hosts equal. No browser sends such a host, but the check
+should not depend on that. A trailing dot still names a different host,
+because browsers treat it as a different origin.
+
+---
+
 ## 2026-12-25 - --sameorigin checks Host over loopback, and --allowhost
 
 The check keys on the address a connection arrived at, not on what the

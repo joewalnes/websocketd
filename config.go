@@ -357,6 +357,11 @@ func parseCommandLine() *Config {
 	// Parse origins
 	if *fv.AllowOrigins != "" {
 		config.AllowOrigins = strings.Split(*fv.AllowOrigins, ",")
+		for _, o := range config.AllowOrigins {
+			if err := libwebsocketd.ValidateOriginEntry(o); err != nil {
+				exitWithError(fmt.Errorf("--origin entry %q would never match: %s", o, err))
+			}
+		}
 	}
 	config.SameOrigin = *fv.SameOrigin
 	config.AnyOrigin = *fv.AnyOrigin
