@@ -143,6 +143,9 @@ alive:
 			if envelope.Stream == "stdout" && envelope.Data == "R:ping" {
 				goto complete
 			}
+			if envelope.Stream == "stderr" {
+				stderrBytes += len(envelope.Data)
+			}
 		case <-time.After(10 * time.Second):
 			t.Fatal("stdin roundtrip failed after long stderr line")
 		}
