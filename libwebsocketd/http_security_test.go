@@ -6,10 +6,6 @@
 package libwebsocketd
 
 import (
-	"context"
-	"net"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -191,32 +187,5 @@ func TestCgiSymlinkEscape(t *testing.T) {
 	}
 	if err := checkPathBoundary(filePath, cgiDir); err == nil {
 		t.Error("SECURITY: symlink out of the CGI directory should be refused")
-	}
-}
-
-// TestSameOriginHostCheckOnlyOverLoopback: a server reached at a routable
-// address is legitimately called by whatever name its operator gave it, so
-// the loopback Host rule must not apply there, nor over a Unix socket.
-func TestSameOriginHostCheckOnlyOverLoopback(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		local  net.Addr
-		wantOK bool
-	}{
-		{"loopback v4", &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 80}, false},
-		{"loopback v6", &net.TCPAddr{IP: net.IPv6loopback, Port: 80}, false},
-		{"routable", &net.TCPAddr{IP: net.ParseIP("192.168.1.10"), Port: 80}, true},
-		{"unix socket", &net.UnixAddr{Name: "/run/wsd.sock", Net: "unix"}, true},
-		{"unknown", nil, true},
-	} {
-		req := httptest.NewRequest("GET", "http://server.example/", nil)
-		req.Header.Set("Origin", "http://server.example")
-		if tc.local != nil {
-			req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, tc.local))
-		}
-		err := checkOrigin(req, &Config{SameOrigin: true}, quietLogScope())
-		if (err == nil) != tc.wantOK {
-			t.Errorf("%s: checkOrigin = %v, want accepted=%v", tc.name, err, tc.wantOK)
-		}
 	}
 }

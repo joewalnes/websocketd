@@ -34,9 +34,7 @@ through websocketd's log, which writes every line to stdout. Being log
 lines makes them the only messages on this page that `--loglevel=none`
 silences. The exit code is still 3 or 4, but nothing is printed on either
 stream. Every other message here is written directly rather than logged, so
-`--loglevel` does not affect it. The origin-policy security warning printed
-at startup is the exception: it goes to stderr, whatever `--loglevel` is
-set to.
+`--loglevel` does not affect it.
 
 ## What triggers exit code 0
 
@@ -61,10 +59,10 @@ Each of these is caught before any listener is opened.
 | `--socketmode=0` | `--socketmode 0 would make the socket unusable; pick a mode like 0700` |
 | `--socketmode` above `0777` | `--socketmode "1000" has bits beyond permission bits (keep it within 0777)` |
 | `--socketmode` that is not octal | `--socketmode "abc" is not an octal permission mode (e.g. 0700)` |
-| `--anyorigin` together with `--sameorigin` or `--origin` | `--anyorigin means 'accept any origin' and cannot be combined with --sameorigin or --origin, which restrict it` |
 | `--origin` entry that could never match, such as one with a path, trailing slash, space or host wildcard | `--origin entry "..." would never match: ...` |
-| `--allowhost` without `--sameorigin` | `--allowhost requires --sameorigin (it adds to the hosts that --sameorigin accepts over loopback)` |
-| `--allowhost` entry with a scheme, port, wildcard or space, or an empty one | `--allowhost entry "..." is not a plain host name or IP (leave out the scheme and port; wildcards are not supported)` |
+| `--origin` with an empty entry | `--origin has an empty entry; name a page origin, like https://example.com` |
+| `--allowedhost` entry that is empty or has a scheme, port, space, or a wildcard other than a lone `*` | `--allowedhost entry "..." cannot be used: ...` |
+| `--url` that is not an `http`, `https`, `ws` or `wss` URL, or has a query, fragment or user name | `--url="..." is not a URL that clients could use: ...` |
 | `COMMAND` not found on `PATH` | `unable to locate specified COMMAND '...' in OS path` |
 | Both `COMMAND` and `--dir` given | `ambiguous: provided COMMAND and --dir argument, please only specify one` |
 | `--dir` does not exist | `could not find your script dir '...'` |

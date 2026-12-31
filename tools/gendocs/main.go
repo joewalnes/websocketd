@@ -147,7 +147,9 @@ var flagNotes = map[string]string{
 		"otherwise read as unlimited and silently remove the limit (issue #472). See " +
 		"[security model](/understanding/security-model/).",
 
-	"origin": "Entries are comma-separated. An entry with no scheme (just host[:port]) " +
+	"origin": "Entries are comma-separated, and the flag may be given more than once. " +
+		"The list replaces the default, so if websocketd also serves pages itself, list " +
+		"its own origin too. An entry with no scheme (just host[:port]) " +
 		"matches both http and https origins; an entry prefixed \"https://\" matches " +
 		"https only. An entry with an explicit port matches that port only. An entry " +
 		"with no port matches only the default port of a scheme it accepts, 80 for http " +
@@ -155,29 +157,37 @@ var flagNotes = map[string]string{
 		"(issue #473); a port written alongside it is redundant rather than narrowing, so " +
 		"example.com:443:* accepts every port exactly as example.com:* does. An entry " +
 		"that could never match, such as one with a path, a trailing slash or a host " +
-		"wildcard, is refused at startup. Combining " +
-		"this flag with --anyorigin is rejected at startup. See " +
-		"[security model](/understanding/security-model/).",
+		"wildcard, is refused at startup, and so is null, the origin of a page opened as " +
+		"a file. See [security model](/understanding/security-model/).",
 
-	"anyorigin": "States the current permissive-origin default explicitly and silences " +
-		"the origin-policy warning websocketd prints to stderr at startup. Combining it " +
-		"with --sameorigin or --origin is rejected at startup, since those restrict what " +
-		"this flag accepts. A future websocketd release defaults to --sameorigin " +
-		"instead. See [security model](/understanding/security-model/).",
+	"sameorigin": "The same origin means the same scheme, host and port as this server, " +
+		"or as --url if that is given. This is what happens without any flag. Giving it " +
+		"together with --origin means that a page has to pass both checks. " +
+		"--sameorigin=false without --origin accepts a WebSocket from every page, as " +
+		"0.4.1 did, so any website you visit can use the server; with --origin it " +
+		"changes nothing. See [security model](/understanding/security-model/).",
 
-	"sameorigin": "Accepts an upgrade only when the host and port in the request's " +
-		"Origin header match the host and port in its Host header. A request with no " +
-		"Origin header is treated as origin \"file:\" and does not match. On a connection " +
-		"that arrives over loopback, Host must also be localhost, a name under it, or a " +
-		"loopback IP, which stops DNS rebinding; --allowhost adds to that list. Combining it " +
-		"with --anyorigin is rejected at startup. See [security " +
+	"allowmissingorigin": "Browsers always send Origin with a WebSocket request, so this " +
+		"admits no web pages. An Origin that is sent is still checked, and one that is " +
+		"empty or null does not count as missing. See [security " +
 		"model](/understanding/security-model/).",
 
-	"allowhost": "A comma-separated list of names or IPs, without scheme, port or " +
-		"wildcards. Use it with --sameorigin when a reverse proxy on the same machine " +
-		"forwards the public Host. It applies only to connections that arrive over " +
-		"loopback, and Origin must still match Host. Rejected at startup without " +
-		"--sameorigin. See [security model](/understanding/security-model/).",
+	"url": "Use it when a proxy in front of websocketd ends TLS or changes the port, for " +
+		"example --url=https://example.com. The host name in it is accepted like one " +
+		"given to --allowedhost, pages from its origin are the ones the default policy " +
+		"accepts, and the startup log shows it. Headers such as X-Forwarded-Host are not " +
+		"used, since a client can send those as well. A path is allowed but only shown. " +
+		"--address and --port still decide what is listened on. See [serve over " +
+		"wss://](/how-to/deploy/tls/).",
+
+	"allowedhost": "Entries are comma-separated, without scheme or port, and the flag may " +
+		"be given more than once. Every request is checked, for WebSocket, static files, " +
+		"CGI, the dev console and --redirport alike, whatever the origin policy. One that " +
+		"names another host gets 403. This stops DNS rebinding, where a website points a " +
+		"name of its own at your machine. Subdomains have to be listed one by one. The " +
+		"value * accepts any name, and logs a warning at startup. A name given to " +
+		"--address is accepted without being listed. See [security " +
+		"model](/understanding/security-model/).",
 
 	"passenv": "The default is PATH plus the platform's shared library search path: " +
 		"PATH,LD_LIBRARY_PATH on Linux, PATH,DYLD_LIBRARY_PATH on macOS, and " +

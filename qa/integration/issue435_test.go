@@ -2,6 +2,7 @@ package integration
 
 import (
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,8 +16,8 @@ import (
 // Tests for #435: serving over a Unix domain socket via --unixsocket.
 
 // dialUnixSocket connects a WSClient to a websocketd instance listening on a
-// Unix domain socket. The URL host is ignored by the custom dialer; only the
-// path matters.
+// Unix domain socket. The custom dialer ignores the URL host, but it is
+// still sent as Host, so it has to be a name the server accepts.
 func dialUnixSocket(t *testing.T, sockPath, path string) *WSClient {
 	t.Helper()
 	dialer := websocket.Dialer{
@@ -25,7 +26,7 @@ func dialUnixSocket(t *testing.T, sockPath, path string) *WSClient {
 		},
 		HandshakeTimeout: 5 * time.Second,
 	}
-	conn, _, err := dialer.Dial("ws://unix-socket"+path, nil)
+	conn, _, err := dialer.Dial("ws://localhost"+path, http.Header{"Origin": {"http://localhost"}})
 	if err != nil {
 		t.Fatalf("failed to dial unix socket %s: %v", sockPath, err)
 	}

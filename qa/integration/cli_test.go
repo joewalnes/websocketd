@@ -108,7 +108,7 @@ func TestCLI008_CustomHeaders(t *testing.T) {
 
 	// Should also appear in WebSocket upgrade responses
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	conn, resp2, err := dialer.Dial(s.WSURL("/"), nil)
+	conn, resp2, err := dialer.Dial(s.WSURL("/"), http.Header{"Origin": {s.Origin()}})
 	if err != nil {
 		t.Fatalf("WebSocket connect failed: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestCLI009_HeaderWSOnly(t *testing.T) {
 
 	// WebSocket upgrade response should have it
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	conn, resp2, err := dialer.Dial(s.WSURL("/"), nil)
+	conn, resp2, err := dialer.Dial(s.WSURL("/"), http.Header{"Origin": {s.Origin()}})
 	if err != nil {
 		t.Fatalf("WebSocket connect failed: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestCLI010_HeaderHTTPOnly(t *testing.T) {
 
 	// WebSocket upgrade should NOT have it
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	conn, resp2, err := dialer.Dial(s.WSURL("/"), nil)
+	conn, resp2, err := dialer.Dial(s.WSURL("/"), http.Header{"Origin": {s.Origin()}})
 	if err != nil {
 		t.Fatalf("WebSocket connect failed: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestCLI011_Passenv(t *testing.T) {
 	waitForPort(t, port, 10*time.Second)
 
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	conn, _, err := dialer.Dial("ws://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
+	conn, _, err := dialer.Dial("ws://127.0.0.1:"+strconv.Itoa(port)+"/", http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(port)}})
 	if err != nil {
 		t.Fatalf("connect failed: %v", err)
 	}

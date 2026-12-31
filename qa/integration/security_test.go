@@ -130,22 +130,6 @@ func TestSEC007_NullOrigin(t *testing.T) {
 	}
 }
 
-func TestSEC008_NoOriginRestrictionDefault(t *testing.T) {
-	t.Parallel()
-	s := startServer(t, "echo")
-
-	// Any origin should work when no restriction is set
-	headers := http.Header{}
-	headers.Set("Origin", "http://any-domain.com")
-	ws, _, err := s.TryConnect("/", headers)
-	if err != nil {
-		t.Fatalf("should accept any origin by default: %v", err)
-	}
-	defer ws.Close()
-	ws.Send("hello")
-	ws.ExpectMessage("hello")
-}
-
 func TestSEC009_EnvironmentIsolation(t *testing.T) {
 	t.Parallel()
 	s := startServer(t, "env")
@@ -236,7 +220,7 @@ func TestSEC012_CommandInjectionViaQueryString(t *testing.T) {
 // outbound HTTP traffic through a proxy they control with a single request.
 func TestSEC013_HttpoxyProxyHeaderStripped(t *testing.T) {
 	t.Parallel()
-	s := startServer(t, "env")
+	s := startServerOpts(t, []string{"--allowmissingorigin"}, "env")
 
 	headers := http.Header{}
 	headers["Proxy"] = []string{"http://attacker.example:8080/"}
@@ -295,7 +279,7 @@ func TestSEC019_UnderscoreHeaderCannotSpoof(t *testing.T) {
 	}
 
 	t.Run("websocket", func(t *testing.T) {
-		s := startServer(t, "env-prefix", "HTTP_X_")
+		s := startServerOpts(t, []string{"--allowmissingorigin"}, "env-prefix", "HTTP_X_")
 		for i := 0; i < attempts && !t.Failed(); i++ {
 			ws, _, err := s.TryConnect("/", headers)
 			if err != nil {
@@ -384,75 +368,6 @@ func TestSEC025_OriginHostSpelling(t *testing.T) {
 	}
 }
 
-// TestSEC015_OriginPolicyWarning verifies the hard-to-miss startup warning:
-// with no origin policy configured, websocketd must say so loudly, explain the
-// options, and announce the future --sameorigin default (audit finding A2).
-func TestSEC015_OriginPolicyWarning(t *testing.T) {
-	t.Parallel()
-	s := startServer(t, "echo") // no --sameorigin/--origin/--anyorigin
-	out := s.Stderr()
-	for _, want := range []string{
-		"SECURITY WARNING",
-		"--sameorigin",
-		"--origin=",
-		"--anyorigin",
-		"future version of websocketd will default to --sameorigin",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("origin-policy warning missing %q in server stdout:\n%s", want, out)
-		}
-	}
-}
-
-// TestSEC016_OriginPolicyWarningSilenced verifies the warning appears only
-// when no policy is configured: --sameorigin, --origin, and an explicit
-// --anyorigin all silence it.
-func TestSEC016_OriginPolicyWarningSilenced(t *testing.T) {
-	t.Parallel()
-	for _, flags := range [][]string{
-		{"--sameorigin"},
-		{"--origin=example.com"},
-		{"--anyorigin"},
-	} {
-		s := startServerOpts(t, flags, "echo")
-		if out := s.Stderr(); strings.Contains(out, "SECURITY WARNING") {
-			t.Errorf("warning printed despite %v", flags)
-		}
-	}
-}
-
-// TestSEC017_AnyOriginKeepsPermissiveDefault verifies --anyorigin explicitly
-// retains the accept-any-origin behavior it promises.
-func TestSEC017_AnyOriginKeepsPermissiveDefault(t *testing.T) {
-	t.Parallel()
-	s := startServerOpts(t, []string{"--anyorigin"}, "echo")
-	headers := http.Header{}
-	headers.Set("Origin", "http://evil.example")
-	ws, _, err := s.TryConnect("/", headers)
-	if err != nil {
-		t.Fatalf("--anyorigin must accept any origin: %v", err)
-	}
-	defer ws.Close()
-	ws.Send("hello")
-	ws.ExpectMessage("hello")
-}
-
-// TestSEC018_AnyOriginConflictsWithPolicies verifies --anyorigin cannot be
-// combined with --sameorigin or --origin: the flags say opposite things, and
-// a silent precedence rule would hide operator confusion.
-func TestSEC018_AnyOriginConflictsWithPolicies(t *testing.T) {
-	t.Parallel()
-	for _, flags := range []string{"--sameorigin", "--origin=example.com"} {
-		_, stderr, code := runWebsocketd(t, append([]string{"--anyorigin"}, flags)...)
-		if code == 0 {
-			t.Errorf("--anyorigin combined with %s was accepted (exit 0)", flags)
-		}
-		if !strings.Contains(stderr, "anyorigin") {
-			t.Errorf("expected an error naming the conflict with %s, got: %q", flags, stderr)
-		}
-	}
-}
-
 // TestSEC020_NoSuperfluousWriteHeaderOnRejectedUpgrade verifies that a
 // rejected WebSocket upgrade doesn't make the net/http server log a
 // "superfluous response.WriteHeader" error. gorilla's Upgrade has already
@@ -501,89 +416,34 @@ func upgradeAs(t *testing.T, s *Server, host string) (accepted bool) {
 	return false
 }
 
-// TestSEC021_SameOriginRejectsDNSRebinding: a page on attacker.example whose
-// DNS name is switched to 127.0.0.1 reaches a local server with Origin and
-// Host both naming attacker.example. They agree, so comparing the two is not
-// enough: a server reached over loopback must also be addressed as loopback.
-func TestSEC021_SameOriginRejectsDNSRebinding(t *testing.T) {
+// TestSEC021_RejectsDNSRebinding: a page on attacker.example whose DNS name is
+// switched to 127.0.0.1 reaches a local server with Origin and Host both
+// naming attacker.example. They agree, so comparing the two is not enough: the
+// server must also have been reached by a name it knows. No policy flag turns
+// that off.
+func TestSEC021_RejectsDNSRebinding(t *testing.T) {
 	t.Parallel()
-
-	allInterfaces := func(t *testing.T) *Server {
-		port := freePort(t)
-		s := startServerRawArgs(t, []string{"--port=" + itoa(port), "--sameorigin", testcmdBin, "echo"})
-		s.Port = port
-		if err := s.waitReady(port, 10*time.Second); err != nil {
-			t.Fatal(err)
-		}
-		return s
-	}
-	for _, tc := range []struct {
-		name  string
-		start func(t *testing.T) *Server
-	}{
-		{"loopback listener", func(t *testing.T) *Server { return startServerOpts(t, []string{"--sameorigin"}, "echo") }},
-		{"all interfaces", allInterfaces}, // the default, and just as reachable
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := tc.start(t)
-			for _, host := range []string{
-				"attacker.example",
-				"localhost.attacker.example",
-				"notlocalhost",
-				"127.0.0.1.attacker.example",
-				"192.168.1.10",
-				"0.0.0.0",
-				"[2001:db8::1]",
-			} {
-				if upgradeAs(t, s, host) {
-					t.Errorf("SECURITY: --sameorigin accepted Host %q over loopback", host)
-				}
+	for _, flags := range [][]string{nil, {"--sameorigin"}, {"--sameorigin=false"}} {
+		s := startServerOpts(t, flags, "echo")
+		for _, host := range []string{
+			"attacker.example",
+			"localhost.attacker.example",
+			"notlocalhost",
+			"127.0.0.1.attacker.example",
+			"2130706433", // 127.0.0.1 as one number, which browsers rewrite
+		} {
+			if upgradeAs(t, s, host) {
+				t.Errorf("SECURITY: %v accepted Host %q", flags, host)
 			}
-			for _, host := range []string{
-				"localhost", "LOCALHOST", "localhost.", "app.localhost",
-				"127.0.0.1", "127.1.2.3", "[::1]",
-			} {
-				if !upgradeAs(t, s, host) {
-					t.Errorf("--sameorigin rejected loopback Host %q", host)
-				}
+		}
+		for _, host := range []string{
+			"localhost", "LOCALHOST", "localhost.", "app.localhost",
+			"127.0.0.1", "127.1.2.3", "[::1]", "192.168.1.10", "[2001:DB8::1]",
+		} {
+			if !upgradeAs(t, s, host) {
+				t.Errorf("%v rejected Host %q", flags, host)
 			}
-		})
-	}
-}
-
-// TestSEC022_AllowHost: --allowhost lets a reverse proxy on the same machine
-// forward the public Host, and vouches for exactly the names it lists.
-func TestSEC022_AllowHost(t *testing.T) {
-	t.Parallel()
-	s := startServerOpts(t, []string{"--sameorigin", "--allowhost=example.com,192.168.1.10"}, "echo")
-
-	for _, host := range []string{"example.com", "EXAMPLE.com", "example.com.", "192.168.1.10", "localhost"} {
-		if !upgradeAs(t, s, host) {
-			t.Errorf("Host %q should be accepted", host)
 		}
-	}
-	for _, host := range []string{"attacker.example", "sub.example.com", "example.com.attacker.example"} {
-		if upgradeAs(t, s, host) {
-			t.Errorf("SECURITY: --allowhost=example.com,192.168.1.10 accepted Host %q", host)
-		}
-	}
-
-	// It adds to the --sameorigin comparison and does not replace it.
-	headers := http.Header{}
-	headers.Set("Host", "example.com")
-	headers.Set("Origin", "http://attacker.example")
-	if _, _, err := s.TryConnect("/", headers); err == nil {
-		t.Error("SECURITY: an allowed Host let a foreign Origin through")
-	}
-}
-
-// TestSEC023_AllowHostNeedsSameOrigin: on its own the flag would do nothing,
-// so it is refused rather than leaving the operator to believe otherwise.
-func TestSEC023_AllowHostNeedsSameOrigin(t *testing.T) {
-	t.Parallel()
-	_, stderr, code := runWebsocketd(t, "--port="+itoa(freePort(t)), "--allowhost=example.com", testcmdBin, "echo")
-	if code != 1 || !strings.Contains(stderr, "--allowhost") || !strings.Contains(stderr, "--sameorigin") {
-		t.Errorf("expected exit code 1 and an explanation on stderr, got code %d, stderr %q", code, stderr)
 	}
 }
 

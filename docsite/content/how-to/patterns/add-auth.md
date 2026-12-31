@@ -29,13 +29,12 @@ check right on its own.
 ## In front: a reverse proxy
 
 Bind websocketd to the loopback interface so the proxy is the only way
-in, and use `--origin` rather than `--sameorigin`, because a
-TLS-terminating proxy rewrites the `Host` that `--sameorigin` compares
-against:
+in, and give it the address your users open with `--url`, because behind
+a proxy that ends TLS it cannot work that out:
 
 ```sh
 websocketd --port=8080 --address=127.0.0.1 \
-  --origin=https://example.com ./myscript.sh
+  --url=https://example.com ./myscript.sh
 ```
 
 ### A shared password
@@ -196,10 +195,9 @@ your application issues per session, not a long-lived secret.
 
 ## What this does not cover
 
-An origin policy is not authentication. `--sameorigin` and `--origin`
-constrain which web pages a browser will let connect; they place no
-constraint at all on a script with a WebSocket library, which sets
-whatever origin it likes.
+An origin policy is not authentication. It constrains which web pages can
+connect. It places no constraint at all on a script with a WebSocket
+library, which sets whatever origin it likes.
 
 Mutual TLS is the one form of client authentication websocketd performs
 itself. `--sslca` requires every client to present a certificate signed

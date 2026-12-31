@@ -157,7 +157,7 @@ func TestENV009_RequestURI(t *testing.T) {
 
 func TestENV010_HTTPHeaderConversion(t *testing.T) {
 	t.Parallel()
-	s := startServer(t, "env")
+	s := startServerOpts(t, []string{"--allowmissingorigin"}, "env")
 
 	headers := make(map[string][]string)
 	headers["X-Custom-Test"] = []string{"custom-value"}

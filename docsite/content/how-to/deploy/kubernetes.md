@@ -29,7 +29,7 @@ spec:
           args:
             - "--port=8080"
             - "--address=0.0.0.0"
-            - "--origin=https://ws.example.com"
+            - "--url=https://ws.example.com"
             - "/app/myscript.sh"
           ports:
             - name: ws
@@ -74,6 +74,9 @@ spec:
 ```
 
 Apply it, and `wss://ws.example.com/` reaches your script.
+
+`--url` matches the Ingress host. Pages served from another origin need that
+origin listed as well, like `--origin=https://www.example.com`.
 
 ## The Ingress annotations
 
@@ -139,4 +142,4 @@ that wrong.
 - [The exposure checklist](/how-to/deploy/public-internet/) for what to settle
   before the Ingress is public.
 - [The security model](/understanding/security-model/) for what
-  `--origin` does and does not cover.
+  the origin check does and does not cover.

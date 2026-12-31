@@ -55,41 +55,48 @@ Options:
                                  connectable by other local users.
                                  Default: umask.
 
-  --sameorigin={true,false}      Restrict (HTTP 403) protocol upgrades unless
-                                 the Origin header matches the requested HTTP
-                                 Host. A request that sends no Origin header
-                                 does not match. On a connection that arrives
-                                 over loopback, Host must also be localhost, a
-                                 name under it, or a loopback IP (this stops DNS
-                                 rebinding); see --allowhost. Default: false.
-
-  --allowhost=host[,...]         Other Host names that --sameorigin accepts over
-                                 loopback. Needed when a reverse proxy on this
-                                 machine forwards the public Host. Names or IPs
-                                 only, without scheme or port. Requires
-                                 --sameorigin. Default: "" (loopback names only)
-
-  --anyorigin={true,false}       Explicitly accept upgrades from any origin,
-                                 which is the current default behavior, and
-                                 silence the origin-policy startup warning.
-                                 Cannot be combined with --sameorigin or
-                                 --origin. Note: a future version of websocketd
-                                 will default to --sameorigin; pass --anyorigin
-                                 to keep this behavior.
-                                 Default: false.
+  By default, a WebSocket connection is accepted only from a page that this
+  server served itself (same scheme, host and port), and any request only if it
+  reached the server as localhost, by IP address, or by a name given below.
+  Refusals are HTTP 403. The first of each kind is explained on stderr.
 
   --origin=[scheme://]host[:port][,...]
-                                 Restrict (HTTP 403) protocol upgrades if the
-                                 Origin header does not match one of the listed
-                                 hosts. A port, when given, must match exactly;
-                                 an entry without a port matches only that
-                                 scheme's default port (80 for http, 443 for
-                                 https). Append ":*" to an entry to match any
-                                 port. An entry without a scheme matches BOTH
-                                 http and https origins; prefix "https://" to
-                                 require TLS. An entry that could never match,
-                                 such as one with a path or a trailing slash,
-                                 is refused. Default: "" (allow any origin)
+                                 Accept WebSocket connections from pages on
+                                 these origins instead. May be repeated. A port,
+                                 when given, must match exactly; an entry
+                                 without a port matches only that scheme's
+                                 default port (80 for http, 443 for https).
+                                 Append ":*" to an entry to match any port. An
+                                 entry without a scheme matches BOTH http and
+                                 https origins; prefix "https://" to require
+                                 TLS. An entry that could never match, such as
+                                 one with a path or a trailing slash, is
+                                 refused. Default: "" (this server's own origin)
+
+  --sameorigin={true,false}      true is the default, unless --origin is given:
+                                 with both, a page has to pass both checks.
+                                 false without --origin accepts EVERY page: any
+                                 website you visit can then use this server.
+
+  --allowmissingorigin           Also accept WebSocket clients that send no
+                                 Origin header. Scripts and command line tools
+                                 usually do not; browsers always do.
+                                 Default: false.
+
+  --url=URL                      The URL clients use to reach this server, when
+                                 it is not the one it listens on, for example
+                                 behind a proxy: --url=https://example.com. Its
+                                 host is accepted, pages from it are the "same
+                                 origin", and the log shows it at startup. It
+                                 does not change what is listened on.
+                                 Default: "" (none)
+
+  --allowedhost=host[,...]       More host names this server may be reached by,
+                                 without scheme or port. May be repeated. This
+                                 stops DNS rebinding, where a website points its
+                                 own name at your machine. "*" accepts any name.
+                                 A name given to --address needs no entry.
+                                 Default: "" (localhost and IP addresses)
 
   --ssl                          Listen for HTTPS socket instead of HTTP.
   --sslcert=FILE                 All three options must be used or all of

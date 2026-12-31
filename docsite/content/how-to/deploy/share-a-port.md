@@ -12,7 +12,7 @@ proxy is the answer every time.
 Give each server its own loopback port:
 
 ```sh
-websocketd --port=8080 --address=127.0.0.1 /opt/myapp/myscript.sh
+websocketd --port=8080 --address=127.0.0.1 --url=https://example.com /opt/myapp/myscript.sh
 # your application, separately, on 127.0.0.1:3000
 ```
 
@@ -45,10 +45,9 @@ forwards the path untouched unless you rewrite it.
 
 If the application on the public port is not something you can put behind a
 proxy, the reverse works: leave it where it is and give websocketd its own
-port. Nothing requires a WebSocket endpoint to share the application's port,
-only the same host and, for `--sameorigin`, the same origin. See
-[serving over wss://](/how-to/deploy/tls/) for what the origin policy
-compares.
+port. The application's pages are then on another origin, because the port is
+part of it, so name them: `--origin=https://example.com`. See
+[the security model](/understanding/security-model/) for what is compared.
 
 ## Next
 

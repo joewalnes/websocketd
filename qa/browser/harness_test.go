@@ -184,14 +184,21 @@ var probeCounter atomic.Int64
 // chromedp call to time out against a dead port with no explanation.
 func startDevConsole(t *testing.T) *devConsole {
 	t.Helper()
+	return startBrowserServer(t, "--devconsole")
+}
+
+// startBrowserServer uses the same proven readiness check for origin-policy
+// browser tests that serve ordinary HTML instead of the dev console.
+func startBrowserServer(t *testing.T, flags ...string) *devConsole {
+	t.Helper()
 	port := freePort(t)
 	args := []string{
 		"--port=" + strconv.Itoa(port),
 		"--address=127.0.0.1",
 		"--loglevel=access",
-		"--devconsole",
-		testcmdBin, "echo",
 	}
+	args = append(args, flags...)
+	args = append(args, testcmdBin, "echo")
 	cmd := exec.Command(websocketdBin, args...)
 	dc := &devConsole{t: t, Port: port, cmd: cmd, exited: make(chan struct{})}
 	cmd.Stdout = &dc.stdout

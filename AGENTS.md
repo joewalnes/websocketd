@@ -276,8 +276,9 @@ Settled decisions. Reopen only with Joe, and read the DIARY entry first:
   (issue #474).
 - **`SERVER_NAME`/`SERVER_PORT` stay Host-derived.** Documented, not
   "fixed" (issue #475).
-- **The default origin policy stays permissive** for now; the stderr
-  banner plus `--anyorigin` is the agreed shape until the announced flip.
+- **The default is secure: same origin only, and known host names only.**
+  A refusal must tell the operator, on stderr, which flag would allow it, and
+  `--sameorigin=false` is never the first suggestion (DIARY 2026-12-31).
 - **`SECURITY_AUDIT.md` stays deleted.** Do not reinstate it.
 - **`website/CNAME`** must not be deleted or renamed.
 

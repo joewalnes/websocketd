@@ -11,8 +11,13 @@ are no `Upgrade` or `Connection` headers to restore by hand.
 Run websocketd bound to loopback:
 
 ```sh
-websocketd --port=8080 --address=127.0.0.1 --origin=https://example.com /opt/myapp/myscript.sh
+websocketd --port=8080 --address=127.0.0.1 --url=https://example.com /opt/myapp/myscript.sh
 ```
+
+`--url` is the address browsers open. websocketd accepts its own pages and its
+own name, and behind a proxy it cannot tell what those are. Until you have set
+up TLS, write `http://example.com`. If your pages are on another origin, add it
+with [`--origin`](/reference/cli-flags/).
 
 Then configure Apache:
 
@@ -78,7 +83,7 @@ Raise `ProxyTimeout` above the longest silence you expect, as above. Or start
 websocketd with `--pingms` set below it so the connection is never idle:
 
 ```sh
-websocketd --port=8080 --address=127.0.0.1 --pingms=30000 /opt/myapp/myscript.sh
+websocketd --port=8080 --address=127.0.0.1 --url=https://example.com --pingms=30000 /opt/myapp/myscript.sh
 ```
 
 websocketd sends a ping frame at that interval, which is traffic on the
@@ -89,10 +94,9 @@ interval.
 
 By default Apache sends the backend a `Host` header naming the backend
 itself, `127.0.0.1:8080` in the configuration above, not `example.com`.
-`ProxyPreserveHost On` forwards the client's `Host` instead. This matters if
-you set an origin policy on websocketd. See
-[serving over wss://](/how-to/deploy/tls/) for what `--sameorigin` compares
-and why it is the wrong flag behind a proxy.
+`ProxyPreserveHost On` forwards the client's `Host` instead. With `--url`,
+websocketd accepts either. Your program sees the difference, in `HTTP_HOST` and
+`SERVER_NAME`.
 
 ## Next
 

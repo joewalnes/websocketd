@@ -4,6 +4,36 @@ Latest entries first. Record significant decisions, architecture changes, and no
 
 ---
 
+## 2026-12-31 - Same origin and known host names by default
+
+The next release was to stay compatible with 0.4.1 and keep accepting every
+page. Joe reversed that: attacks found by AI have become common enough that
+a tool which runs programs should be safe without being asked. The price is
+paid at upgrade, so telling people about it is part of the feature. The first
+refusal of each kind is explained on stderr with the flag to add, and a test
+applies that advice and checks that it works.
+
+Host is checked on every request and every address, not only over loopback
+as before. The loopback rule could not see rebinding to a LAN address, and it
+protected WebSockets but not static files or CGI. The operator now has to name
+a public host. --url does that and the TLS question in one flag, so
+one flag is enough for the usual proxy setup.
+
+With --url, only pages from that URL count as the server's own. Accepting what
+Host says as well looked friendlier, but a proxy that rewrites Host to
+127.0.0.1:8080 would then vouch for whatever runs on that port of the
+visitor's own machine.
+
+null cannot be allowed by itself. A local file and a sandboxed frame on any
+website send the same thing. An earlier draft had --origin=null.
+
+--anyorigin and --allowhost are gone. Neither was in a release, and
+--sameorigin=false already means the first in 0.4.1.
+
+X-Forwarded-* is ignored: websocketd cannot tell a proxy's from a client's.
+
+---
+
 ## 2026-12-25 - Noticing a disconnect that is hidden behind unread input
 
 A stdin write to a child that never reads blocks forever, and the relay only

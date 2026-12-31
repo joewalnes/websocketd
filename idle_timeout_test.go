@@ -138,7 +138,11 @@ func TestIdleTimeout(t *testing.T) {
 		t.Run(tc.name+"/idle websocket survives", func(t *testing.T) {
 			t.Parallel()
 			dialer := websocket.Dialer{NetDial: func(string, string) (net.Conn, error) { return dial(t), nil }}
-			ws, _, err := dialer.Dial("ws://localhost/", nil)
+			origin := "http://localhost"
+			if clientTLS != nil {
+				origin = "https://localhost"
+			}
+			ws, _, err := dialer.Dial("ws://localhost/", http.Header{"Origin": {origin}})
 			if err != nil {
 				t.Fatal(err)
 			}

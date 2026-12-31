@@ -282,13 +282,13 @@ while IFS= read -r line; do echo "$line"; done
 ### EDGE-019: Empty Origin Header
 
 **Priority**: P2
-**Automated**: `TestCheckOrigin`, `TestMatchOrigin` (libwebsocketd). Runs in CI on every push; a human need not repeat this case.
-**Preconditions**: websocketd with --sameorigin
+**Automated**: `TestCheckRequestOrigin` (libwebsocketd). Runs in CI on every push; a human need not repeat this case.
+**Preconditions**: websocketd without origin flags
 
 **Steps**:
 1. Send upgrade request with `Origin:` (present but empty)
 
-**Expected Result**: Treated as no origin or empty origin. Does not crash. Behavior is documented.
+**Expected Result**: 400 Bad Request, also with --allowmissingorigin.
 
 ---
 

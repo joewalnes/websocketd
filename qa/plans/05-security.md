@@ -8,7 +8,7 @@ Tests for origin validation, TLS/SSL, environment variable isolation, and attack
 
 **Priority**: P0
 **Automated**: `TestSEC001_SameOriginAccepted` (qa/integration). Runs in CI on every push; a human need not repeat this case.
-**Preconditions**: `websocketd --port=8080 --sameorigin cat`
+**Preconditions**: `websocketd --port=8080 cat`
 
 **Steps**:
 1. Serve a web page from `http://localhost:8080` (using --staticdir)
@@ -22,7 +22,7 @@ Tests for origin validation, TLS/SSL, environment variable isolation, and attack
 
 **Priority**: P0
 **Automated**: `TestSEC002_SameOriginRejected` (qa/integration). Runs in CI on every push; a human need not repeat this case.
-**Preconditions**: `websocketd --port=8080 --sameorigin cat`
+**Preconditions**: `websocketd --port=8080 cat`
 
 **Steps**:
 1. From a page at `http://evil.com`, try to open a WebSocket to `ws://localhost:8080/`
@@ -35,13 +35,13 @@ Tests for origin validation, TLS/SSL, environment variable isolation, and attack
 ## SEC-003: Same-Origin Policy - No Origin Header
 
 **Priority**: P1
-**Automated**: `TestCheckOrigin` (libwebsocketd). Runs in CI on every push; a human need not repeat this case.
-**Preconditions**: `websocketd --port=8080 --sameorigin cat`
+**Automated**: `TestOriginPolicyFlags` (qa/integration). Runs in CI on every push; a human need not repeat this case.
+**Preconditions**: `websocketd --port=8080 cat`
 
 **Steps**:
 1. Connect using a CLI tool (wscat) that does not send an Origin header
 
-**Expected Result**: Behavior should be documented. CLI tools without Origin may be allowed or rejected depending on implementation.
+**Expected Result**: Connection rejected with 403, and stderr names `--allowmissingorigin`. With that flag it is accepted.
 
 ---
 
@@ -105,7 +105,7 @@ Tests for origin validation, TLS/SSL, environment variable isolation, and attack
 
 **Priority**: P1
 **Automated**: `TestSEC007_NullOrigin` (qa/integration). Runs in CI on every push; a human need not repeat this case.
-**Preconditions**: `websocketd --port=8080 --sameorigin cat`
+**Preconditions**: `websocketd --port=8080 cat`
 
 **Steps**:
 1. Connect with `Origin: null` (sent by sandboxed iframes, etc.)
@@ -119,28 +119,42 @@ Tests for origin validation, TLS/SSL, environment variable isolation, and attack
 ## SEC-009: file:// Origin
 
 **Priority**: P1
-**Preconditions**: `websocketd --port=8080 --sameorigin cat`
+**Automated**: `TestBrowserOpaqueOrigins` (qa/browser).
+**Preconditions**: `websocketd --port=8080 cat`
 
 **Steps**:
 1. Open an HTML file locally (file:// URL) that tries to connect
 2. Check what Origin header the browser sends
 
-**Expected Result**: Chrome sends `Origin: null` for file:// URLs. Connection behavior depends on configuration.
+**Expected Result**: Chrome sends `Origin: null` for file:// URLs. Connection rejected, and stderr suggests `--staticdir`.
 
 **Notes**: Issues #65, #75. Commit cab80a5 addressed this.
 
 ---
 
-## SEC-010: No Origin Restrictions (Default)
+## SEC-010: Unrestricted Origins
 
 **Priority**: P0
-**Automated**: `TestSEC008_NoOriginRestrictionDefault`, `TestSEC015_OriginPolicyWarning`, `TestSEC017_AnyOriginKeepsPermissiveDefault` (qa/integration). Runs in CI on every push; a human need not repeat this case.
+**Automated**: `TestOriginPolicyFlags`, `TestStartupStatesPolicy` (qa/integration). Runs in CI on every push; a human need not repeat this case.
 
 **Steps**:
-1. `websocketd --port=8080 cat` (no --sameorigin, no --origin)
+1. `websocketd --port=8080 --sameorigin=false cat`
 2. Connect from any origin
 
-**Expected Result**: All connections accepted regardless of origin. This is the default behavior.
+**Expected Result**: Accepted, and the startup log says "any website (--sameorigin=false)". Without the flag only the server's own pages are accepted.
+
+---
+
+## SEC-010a: Host Validation
+
+**Priority**: P0
+**Automated**: `TestSEC021_RejectsDNSRebinding`, `TestHostCheckCoversEveryHandler`, `TestAllowedHostFlag` (qa/integration), `TestBrowserDNSRebinding` (qa/browser).
+
+**Steps**:
+1. `websocketd --port=8080 --staticdir=. cat`
+2. `curl -H 'Host: attacker.example' http://localhost:8080/`
+
+**Expected Result**: 403. With `--allowedhost=attacker.example` or `--url=http://attacker.example` it is served.
 
 ---
 

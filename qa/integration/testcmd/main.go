@@ -25,7 +25,15 @@ func main() {
 	args := os.Args[2:]
 
 	switch os.Args[1] {
-	case "echo":
+	case "echo", "mark-echo":
+		// mark-echo creates the file named by its argument, so that a test can
+		// tell whether the command was launched at all.
+		if os.Args[1] == "mark-echo" {
+			if err := os.WriteFile(args[0], []byte("launched"), 0600); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
 		scanner := bufio.NewScanner(os.Stdin)
 		scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 		for scanner.Scan() {

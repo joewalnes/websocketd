@@ -4,7 +4,7 @@ description: "websocketd wraps any program that reads stdin and writes stdout an
 ---
 
 ```sh
-websocketd --port=8080 --sameorigin ./count.sh
+websocketd --port=8080 ./count.sh
 ```
 
 `count.sh` is an ordinary script. It reads lines from stdin, writes lines

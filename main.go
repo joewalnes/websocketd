@@ -247,54 +247,31 @@ func redirectTarget(clientHost, listenAddr string, ssl bool, reqURL *url.URL) st
 	return base.ResolveReference(ref).String()
 }
 
-// originPolicyWarning is printed at startup when no origin policy is
-// configured (audit finding A2: the default accepts any origin, so any web
-// page that can reach the server can drive the commands it serves). It is
-// printed directly to stderr, unconditionally of --loglevel, because it is
-// a security notice rather than a log line - the stdout log stream stays
-// clean for parsing, and daemons that redirect stdout to a log file still
-// show the warning on the console. --anyorigin, --sameorigin or --origin
-// silence it.
-const originPolicyWarning = `
-================================================================================
-  SECURITY WARNING: no origin policy is configured.
-================================================================================
-
-  This websocketd accepts WebSocket connections from ANY origin. Any web
-  page open in any browser that can reach this server can connect to every
-  command it serves: start processes, send them input, and read their
-  output. Browsers do not restrict cross-origin WebSocket connections -
-  restricting them is the server's job, and this server currently does not.
-
-  Your options:
-
-    --sameorigin               Only accept upgrades whose Origin matches the
-                               request Host (recommended for local and dev
-                               use).
-    --origin=host[:port][,...] Only accept upgrades from the listed origins,
-                               e.g. --origin=https://myapp.example.com
-    --anyorigin                Keep the current permissive behavior and
-                               silence this warning.
-
-  If you change nothing: any website you (or anyone using this machine) visit
-  while this server is running can drive the commands you are serving.
-
-  NOTE: a future version of websocketd will default to --sameorigin. If you
-  rely on the current behavior, pass --anyorigin explicitly to keep it.
-================================================================================
-`
+// startupURL is the address the log gives for a listener. It is one that the
+// server accepts: a listener on all interfaces is shown as localhost, not by
+// the name of the machine, which --allowedhost would have to list.
+func startupURL(handler *libwebsocketd.WebsocketdServer, scheme, addr string) string {
+	if handler.Config.PublicURL != "" {
+		return handler.Config.PublicURLFor(scheme)
+	}
+	if strings.HasPrefix(addr, ":") {
+		addr = "localhost" + addr
+	}
+	return handler.TellURL(scheme, addr, "/")
+}
 
 func main() {
 	config := parseCommandLine()
 
 	log := libwebsocketd.RootLogScope(config.LogLevel, logfunc)
 
-	if !config.SameOrigin && config.AllowOrigins == nil && !config.AnyOrigin {
-		fmt.Fprint(os.Stderr, originPolicyWarning)
-	}
-
 	for _, o := range schemelessOriginWarnings(config.Ssl, config.AllowOrigins) {
 		log.Error("server", "--origin=%q has no scheme, so it also accepts insecure http origins; use \"https://%s\" to require TLS", o, o)
+	}
+	for _, h := range config.AllowedHosts {
+		if h == "*" {
+			log.Error("server", "--allowedhost=* turns off the protection against DNS rebinding: any website can point a name of its own at this server")
+		}
 	}
 
 	if config.DevConsole {
@@ -312,6 +289,11 @@ func main() {
 		os.Clearenv() // it's ok to wipe it clean, we already read env variables from passenv into config
 	}
 	handler := libwebsocketd.NewWebsocketdServer(config.Config, log, config.MaxForks)
+	// Printed to stderr rather than logged, so that it is seen even if the log
+	// is redirected to a file.
+	if config.LogLevel <= libwebsocketd.LogError {
+		handler.Explain = func(text string) { fmt.Fprint(os.Stderr, text) }
+	}
 	http.Handle("/", handler)
 
 	if config.UsingScriptDir {
@@ -326,6 +308,15 @@ func main() {
 		log.Info("server", "Serving CGI scripts from    : %s", config.CgiDir)
 	}
 
+	pages, noOrigin, hosts := config.AccessSummary()
+	log.Info("server", "Accepting page origins      : %s", pages)
+	if noOrigin {
+		log.Info("server", "Clients without Origin      : accepted")
+	}
+	if len(config.AllowedHosts) > 0 || config.PublicURL != "" {
+		log.Info("server", "Accepting host names        : %s", hosts)
+	}
+
 	// Buffered for every possible sender (one listener plus one redirect
 	// server per address, plus the Unix socket listener if any) so no
 	// goroutine blocks on report; main exits on the first error received.
@@ -335,11 +326,15 @@ func main() {
 	}
 	rejects := make(chan error, rejectCap)
 	for _, addrSingle := range config.Addr {
-		log.Info("server", "Starting WebSocket server   : %s", handler.TellURL("ws", addrSingle, "/"))
+		listening := ""
+		if config.PublicURL != "" {
+			listening = " (listening on " + addrSingle + ")"
+		}
+		log.Info("server", "Starting WebSocket server   : %s%s", startupURL(handler, "ws", addrSingle), listening)
 		if config.DevConsole {
-			log.Info("server", "Developer console enabled   : %s", handler.TellURL("http", addrSingle, "/"))
+			log.Info("server", "Developer console enabled   : %s", startupURL(handler, "http", addrSingle))
 		} else if config.StaticDir != "" || config.CgiDir != "" {
-			log.Info("server", "Serving CGI or static files : %s", handler.TellURL("http", addrSingle, "/"))
+			log.Info("server", "Serving CGI or static files : %s", startupURL(handler, "http", addrSingle))
 		}
 		// serve is a blocking call. Let's run it in a goroutine, reporting
 		// the result to the control channel. Since it's blocking it'll
@@ -365,6 +360,11 @@ func main() {
 					WriteTimeout:      10 * time.Second,
 					IdleTimeout:       60 * time.Second,
 					Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						// The host is copied into the target, so it has to be one
+						// of this server's.
+						if !handler.CheckHost(w, r) {
+							return
+						}
 						// Not an open redirect: the target is the host the client itself
 						// sent, switched to the canonical scheme and port, carrying the
 						// path and query it asked for. See redirectTarget for why the

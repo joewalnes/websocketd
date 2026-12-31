@@ -387,6 +387,8 @@ main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); mi
 		ws.onclose = function (ev) {
 			ws = null; state('disconnected');
 			if (tick) { clearInterval(tick); tick = 0; }
+			// Only the server knows why a connection never opened.
+			if (!openedAt) { note('never opened · server unreachable, or it refused this page: its output says why', true); }
 			heldMs = openedAt ? Date.now() - openedAt : heldMs; openedAt = 0; counters();
 			note('close · code ' + ev.code + ' · ' + (ev.wasClean ? 'clean' : 'unclean') +
 				(ev.reason ? ' · ' + ev.reason : ''), !ev.wasClean);
