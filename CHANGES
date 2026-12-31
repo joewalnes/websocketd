@@ -57,6 +57,14 @@ Everything else:
   language examples, and clearer feature and download sections. Fonts and
   icons are served locally, and the page follows the system color scheme.
 
+* Fix: the last lines a program wrote to stderr could be missing from the log.
+  When a program reported an error and exited, websocketd closed the stderr
+  pipe without reading what was left in it, and sometimes logged "Unexpected
+  error while reading STDERR from process: read |0: file already closed"
+  instead. With --passstderr, everything a program wrote to stderr while
+  shutting down after the client disconnected was dropped from the second line
+  on.
+
 Version 0.5.0 (Sep 7, 2026)
 
 Breaking changes — read before upgrading:

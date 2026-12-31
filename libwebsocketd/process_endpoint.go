@@ -25,7 +25,13 @@ type ProcessEndpoint struct {
 	bin        bool
 	passStderr bool
 	wg         sync.WaitGroup
+	stderrDone chan struct{} // closed when relayStderr has finished
 }
+
+// stderrDrainTimeout bounds how long stderr is still read once the process has
+// exited. Reading normally ends by itself at that point. It does not if a
+// process that outlives the session has inherited the pipe.
+const stderrDrainTimeout = time.Second
 
 func NewProcessEndpoint(process *LaunchedProcess, bin bool, log *LogScope, passStderr bool) *ProcessEndpoint {
 	return &ProcessEndpoint{
@@ -35,6 +41,7 @@ func NewProcessEndpoint(process *LaunchedProcess, bin bool, log *LogScope, passS
 		log:        log,
 		bin:        bin,
 		passStderr: passStderr,
+		stderrDone: make(chan struct{}),
 	}
 }
 
@@ -59,6 +66,14 @@ func (pe *ProcessEndpoint) Terminate() {
 			pe.log.Debug("process", "Process exit: %s", err)
 		}
 		terminated <- struct{}{}
+
+		// What the process wrote just before it exited may still be in the
+		// pipe. Let relayStderr log it before closing.
+		select {
+		case <-pe.stderrDone:
+		case <-time.After(stderrDrainTimeout):
+		}
+		pe.process.stderr.Close()
 	}()
 
 	// for some processes this is enough to finish them...
@@ -244,8 +259,10 @@ func tagMessage(stream string, data []byte) []byte {
 //
 // When tag is set (--passstderr) each chunk is also tagged and sent to the
 // output channel, in addition to being logged server-side same as without
-// the flag. finish, if non-nil, runs once the reader exits.
+// the flag. After Terminate there is nobody left to send to, and the rest is
+// only logged. finish, if non-nil, runs once the reader exits.
 func (pe *ProcessEndpoint) relayStderr(tag bool, finish func()) {
+	defer close(pe.stderrDone)
 	if finish != nil {
 		defer finish()
 	}
@@ -259,7 +276,7 @@ func (pe *ProcessEndpoint) relayStderr(tag bool, finish func()) {
 				select {
 				case pe.output <- tagMessage("stderr", line):
 				case <-pe.done:
-					return
+					tag = false
 				}
 			}
 		}
