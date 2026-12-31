@@ -34,6 +34,7 @@ type Config struct {
 	DevConsole     bool     // Enable dev console. This disables StaticDir and CgiDir.
 	AllowOrigins   []string // List of allowed origin addresses for websocket upgrade.
 	SameOrigin     bool     // If set, requires websocket upgrades to be performed from same origin only.
+	AllowHosts     []string // With SameOrigin, Host names accepted over loopback besides the loopback ones.
 	AnyOrigin      bool     // If set, explicitly allows upgrades from any origin (the current default); silences the no-policy startup warning.
 	Headers        []string
 	HeadersWs      []string

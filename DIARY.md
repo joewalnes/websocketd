@@ -4,6 +4,62 @@ Latest entries first. Record significant decisions, architecture changes, and no
 
 ---
 
+## 2026-12-25 - Noticing a disconnect that is hidden behind unread input
+
+A stdin write to a child that never reads blocks forever, and the relay only
+looked at the WebSocket once that write returned. The slot leaked for good.
+Two things were tried for "see the disconnect anyway", and the shipped answer
+is both, because each fails alone.
+
+Probing by writing (an unsolicited pong, which RFC 6455 allows and which asks
+nothing of the client) works on every platform and even when the receive
+window is full, so the FIN cannot arrive. But writing to a closed socket
+provokes a reset, and the reset throws away input the kernel was still
+holding. A client that sent five messages and left had only four delivered,
+inside a --closems window that promised all of them.
+
+Reading ahead sees an ordinary close without provoking anything, but needs a
+limit, and a client can always send more than the limit. So: read ahead up to
+1 MiB, and probe only once that is full.
+
+The probe has no write deadline on purpose. gorilla makes a timed-out write
+fatal to the connection, which would cut off a client that is only slow.
+
+--closems=0 still allows 100 ms, the same wait the ladder gives after closing
+stdin, so a message sent just before a normal close is not dropped.
+
+---
+
+## 2026-12-25 - Headers with underscores are dropped, not ranked
+
+X_Auth_User and X-Auth-User both map to HTTP_X_AUTH_USER. Letting the dashed
+name win a collision was the smaller change, but it only helps when both are
+present: a proxy that omits its header for an anonymous request would leave
+the client's underscore version alone in the variable. Dropping the name
+outright covers that too, and is what nginx and Apache already do.
+
+net/http/cgi builds the --cgidir environment itself and has the same
+collision, so that path is given a filtered copy of the request.
+
+---
+
+## 2026-12-25 - --sameorigin checks Host over loopback, and --allowhost
+
+The check keys on the address a connection arrived at, not on what the
+listener was bound to. The default binds every interface, and a page rebound
+to 127.0.0.1 reaches that server just as well as one bound to loopback, so
+going by --address would have left the most common setup open.
+
+A same-machine proxy is indistinguishable from a rebound browser at this
+level, so it has to be named. Joe chose a list (--allowhost) over a boolean,
+which would have reopened the hole for that server, and over giving --origin
+a second meaning.
+
+Rebinding to a LAN address stays open. There is no way to tell the
+operator's own names from the attacker's without being told.
+
+---
+
 ## 2026-11-08 - Ship the approved homepage with its short tutorial
 
 The reviewed design puts the counting example back on the homepage. That is

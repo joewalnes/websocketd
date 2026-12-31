@@ -2,8 +2,12 @@ package integration
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +259,81 @@ func TestSEC013_HttpoxyProxyHeaderStripped(t *testing.T) {
 	}
 }
 
+// TestSEC019_UnderscoreHeaderCannotSpoof: "X-Auth-User" and "X_Auth_User" are
+// different headers that map to the same variable, HTTP_X_AUTH_USER. A proxy
+// that overwrites the first passes the second through untouched, and map
+// iteration order then decided which value the script saw. Header names
+// containing an underscore must never reach the environment, over WebSocket
+// or through --cgidir (where net/http/cgi builds the environment).
+func TestSEC019_UnderscoreHeaderCannotSpoof(t *testing.T) {
+	t.Parallel()
+
+	// Which of the two won was random per request, so one attempt could pass
+	// by luck. The odds of 20 doing so are about one in a million.
+	const attempts = 20
+
+	headers := http.Header{}
+	headers.Set("X-Auth-User", "alice") // what the trusted proxy sets
+	headers["X_Auth_User"] = []string{"mallory"}
+	headers["x_auth_user"] = []string{"mallory"}
+	// Nothing legitimate to collide with: dropped, not merely outranked.
+	headers["X_Only_Underscore"] = []string{"mallory"}
+	headers["X-Mixed_Name"] = []string{"mallory"}
+
+	check := func(t *testing.T, output string) {
+		t.Helper()
+		if n := strings.Count(output, "HTTP_X_AUTH_USER="); n != 1 {
+			t.Errorf("HTTP_X_AUTH_USER is set %d times, want once", n)
+		}
+		if v, _ := findEnvValue(output, "HTTP_X_AUTH_USER"); v != "alice" {
+			t.Errorf("SECURITY: HTTP_X_AUTH_USER = %q, want %q", v, "alice")
+		}
+		if strings.Contains(output, "mallory") {
+			t.Errorf("SECURITY: a header with an underscore in its name reached the environment:\n%s", output)
+		}
+	}
+
+	t.Run("websocket", func(t *testing.T) {
+		s := startServer(t, "env-prefix", "HTTP_X_")
+		for i := 0; i < attempts && !t.Failed(); i++ {
+			ws, _, err := s.TryConnect("/", headers)
+			if err != nil {
+				t.Fatalf("connect failed: %v", err)
+			}
+			check(t, strings.Join(collectMessages(ws, 3*time.Second), "\n"))
+		}
+	})
+
+	t.Run("cgidir", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("CGI scripts here are /bin/sh")
+		}
+		cgiDir := t.TempDir()
+		script := "#!/bin/sh\nprintf 'Content-Type: text/plain\\r\\n\\r\\n'\nenv | grep '^HTTP_X_'\n"
+		if err := os.WriteFile(filepath.Join(cgiDir, "env.sh"), []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
+		s := startServerOpts(t, []string{"--cgidir=" + cgiDir}, "echo")
+		for i := 0; i < attempts && !t.Failed(); i++ {
+			req, err := http.NewRequest("GET", s.HTTPURL("/env.sh"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header = headers.Clone()
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, string(body))
+		}
+	})
+}
+
 // Helper
 func itoa(n int) string {
 	return fmt.Sprintf("%d", n)
@@ -378,5 +457,111 @@ func TestSEC020_NoSuperfluousWriteHeaderOnRejectedUpgrade(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if out := s.Stderr(); strings.Contains(out, "superfluous response.WriteHeader") {
 		t.Errorf("net/http logged a superfluous WriteHeader on a rejected upgrade:\n%s", out)
+	}
+}
+
+// upgradeAs attempts an upgrade whose Host and Origin both name host, which
+// is what a browser sends from a page it loaded from host. Anything other
+// than acceptance or a 403 fails the test.
+func upgradeAs(t *testing.T, s *Server, host string) (accepted bool) {
+	t.Helper()
+	hostport := fmt.Sprintf("%s:%d", host, s.Port)
+	headers := http.Header{}
+	headers.Set("Host", hostport)
+	headers.Set("Origin", "http://"+hostport)
+	ws, resp, err := s.TryConnect("/", headers)
+	if err == nil {
+		ws.Close()
+		return true
+	}
+	if resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("Host %s: expected 101 or 403, got resp=%v err=%v", hostport, resp, err)
+	}
+	return false
+}
+
+// TestSEC021_SameOriginRejectsDNSRebinding: a page on attacker.example whose
+// DNS name is switched to 127.0.0.1 reaches a local server with Origin and
+// Host both naming attacker.example. They agree, so comparing the two is not
+// enough: a server reached over loopback must also be addressed as loopback.
+func TestSEC021_SameOriginRejectsDNSRebinding(t *testing.T) {
+	t.Parallel()
+
+	allInterfaces := func(t *testing.T) *Server {
+		port := freePort(t)
+		s := startServerRawArgs(t, []string{"--port=" + itoa(port), "--sameorigin", testcmdBin, "echo"})
+		s.Port = port
+		if err := s.waitReady(port, 10*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for _, tc := range []struct {
+		name  string
+		start func(t *testing.T) *Server
+	}{
+		{"loopback listener", func(t *testing.T) *Server { return startServerOpts(t, []string{"--sameorigin"}, "echo") }},
+		{"all interfaces", allInterfaces}, // the default, and just as reachable
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := tc.start(t)
+			for _, host := range []string{
+				"attacker.example",
+				"localhost.attacker.example",
+				"notlocalhost",
+				"127.0.0.1.attacker.example",
+				"192.168.1.10",
+				"0.0.0.0",
+				"[2001:db8::1]",
+			} {
+				if upgradeAs(t, s, host) {
+					t.Errorf("SECURITY: --sameorigin accepted Host %q over loopback", host)
+				}
+			}
+			for _, host := range []string{
+				"localhost", "LOCALHOST", "localhost.", "app.localhost",
+				"127.0.0.1", "127.1.2.3", "[::1]",
+			} {
+				if !upgradeAs(t, s, host) {
+					t.Errorf("--sameorigin rejected loopback Host %q", host)
+				}
+			}
+		})
+	}
+}
+
+// TestSEC022_AllowHost: --allowhost lets a reverse proxy on the same machine
+// forward the public Host, and vouches for exactly the names it lists.
+func TestSEC022_AllowHost(t *testing.T) {
+	t.Parallel()
+	s := startServerOpts(t, []string{"--sameorigin", "--allowhost=example.com,192.168.1.10"}, "echo")
+
+	for _, host := range []string{"example.com", "EXAMPLE.com", "example.com.", "192.168.1.10", "localhost"} {
+		if !upgradeAs(t, s, host) {
+			t.Errorf("Host %q should be accepted", host)
+		}
+	}
+	for _, host := range []string{"attacker.example", "sub.example.com", "example.com.attacker.example"} {
+		if upgradeAs(t, s, host) {
+			t.Errorf("SECURITY: --allowhost=example.com,192.168.1.10 accepted Host %q", host)
+		}
+	}
+
+	// It adds to the --sameorigin comparison and does not replace it.
+	headers := http.Header{}
+	headers.Set("Host", "example.com")
+	headers.Set("Origin", "http://attacker.example")
+	if _, _, err := s.TryConnect("/", headers); err == nil {
+		t.Error("SECURITY: an allowed Host let a foreign Origin through")
+	}
+}
+
+// TestSEC023_AllowHostNeedsSameOrigin: on its own the flag would do nothing,
+// so it is refused rather than leaving the operator to believe otherwise.
+func TestSEC023_AllowHostNeedsSameOrigin(t *testing.T) {
+	t.Parallel()
+	_, stderr, code := runWebsocketd(t, "--port="+itoa(freePort(t)), "--allowhost=example.com", testcmdBin, "echo")
+	if code != 1 || !strings.Contains(stderr, "--allowhost") || !strings.Contains(stderr, "--sameorigin") {
+		t.Errorf("expected exit code 1 and an explanation on stderr, got code %d, stderr %q", code, stderr)
 	}
 }

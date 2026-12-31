@@ -45,6 +45,13 @@ func NewProcessEndpoint(process *LaunchedProcess, bin bool, log *LogScope, passS
 	}
 }
 
+// inputGrace is how long input from a client that has disconnected may keep
+// waiting for the process to read it. It is the same wait Terminate allows
+// after closing stdin, so --closems lengthens both.
+func (pe *ProcessEndpoint) inputGrace() time.Duration {
+	return 100*time.Millisecond + pe.closetime
+}
+
 func (pe *ProcessEndpoint) Terminate() {
 	// Unblock a stdout reader parked on the output channel send: killing the
 	// process only unblocks reads, so without this the reader goroutine (and
@@ -85,7 +92,7 @@ func (pe *ProcessEndpoint) Terminate() {
 		name    string
 		timeout time.Duration
 	}{
-		{nil, "stdin was closed", 100*time.Millisecond + pe.closetime},
+		{nil, "stdin was closed", pe.inputGrace()},
 		{syscall.SIGINT, "SIGINT", 250*time.Millisecond + pe.closetime},
 		{syscall.SIGTERM, "SIGTERM", 500*time.Millisecond + pe.closetime},
 		{syscall.SIGKILL, "SIGKILL", 1000 * time.Millisecond},

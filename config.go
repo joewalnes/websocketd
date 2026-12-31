@@ -8,6 +8,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -142,6 +143,26 @@ func validateAnyOrigin(anyOrigin, sameOrigin bool, allowOrigins []string) error 
 		return fmt.Errorf("--anyorigin means 'accept any origin' and cannot be combined with --sameorigin or --origin, which restrict it")
 	}
 	return nil
+}
+
+// parseAllowHosts parses --allowhost. The flag only widens --sameorigin, so
+// it is refused without it rather than silently doing nothing, and so is any
+// entry that is not a bare host and could therefore never match.
+func parseAllowHosts(list string, sameOrigin bool) ([]string, error) {
+	if list == "" {
+		return nil, nil
+	}
+	if !sameOrigin {
+		return nil, fmt.Errorf("--allowhost requires --sameorigin (it adds to the hosts that --sameorigin accepts over loopback)")
+	}
+	hosts := strings.Split(list, ",")
+	for _, h := range hosts {
+		isIP := net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")) != nil
+		if h == "" || (!isIP && strings.ContainsAny(h, ":/*[] ")) {
+			return nil, fmt.Errorf("--allowhost entry %q is not a plain host name or IP (leave out the scheme and port; wildcards are not supported)", h)
+		}
+	}
+	return hosts, nil
 }
 
 // validateMaxFrameSize rejects negative --maxframesize values. The read
@@ -339,6 +360,12 @@ func parseCommandLine() *Config {
 	}
 	config.SameOrigin = *fv.SameOrigin
 	config.AnyOrigin = *fv.AnyOrigin
+
+	allowHosts, err := parseAllowHosts(*fv.AllowHosts, *fv.SameOrigin)
+	if err != nil {
+		exitWithError(err)
+	}
+	config.AllowHosts = allowHosts
 
 	// Validate --anyorigin against actual origin policies
 	if err := validateAnyOrigin(*fv.AnyOrigin, *fv.SameOrigin, config.AllowOrigins); err != nil {

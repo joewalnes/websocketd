@@ -48,6 +48,22 @@ TLS-terminating reverse proxy, where the browser's origin implies port
 443 and the proxied request implies port 80, so every upgrade is
 rejected.
 
+Comparing the two headers is not enough on its own, because of DNS
+rebinding. An attacker serves a page from a name they own and then points
+that name at 127.0.0.1. The browser now sends your local server a request
+whose `Origin` and `Host` both carry the attacker's name, and they match.
+So when a connection arrives over loopback, `--sameorigin` also requires
+`Host` to be `localhost`, a name under it, or a loopback IP. No attacker
+can own those.
+
+A reverse proxy on the same machine also connects over loopback, and may
+forward the public `Host`. List that name with `--allowhost=example.com`
+to accept it. Connections that arrive on any other address are not
+checked this way, since websocketd cannot know which names are yours, so
+rebinding to a LAN address is not covered. `--origin` is not affected by
+rebinding at all: the page's origin still carries the attacker's name, and
+that is not on your list.
+
 `--origin` takes an explicit list of acceptable origins and is matched
 against the `Origin` header alone. That makes it the right tool behind a
 proxy, and the right tool whenever you know the public origin your
@@ -113,9 +129,11 @@ the body of a request would kill exactly the long-lived streaming
 connections websocketd exists to carry. What it does set is a header
 timeout, bounding how long a client may take to send its request
 headers, which is what closes off a slowloris-style attack that opens
-many connections and dribbles bytes into them forever. Idle connections
-are a separate matter, handled by `--pingms` keepalives rather than by a
-blunt timeout.
+many connections and dribbles bytes into them forever. It also closes a
+plain HTTP connection left idle between requests for 120 seconds. Neither
+applies to a WebSocket, which may stay silent for as long as it likes. A
+WebSocket whose client has vanished is a separate matter, handled by
+`--pingms` keepalives rather than by a blunt timeout.
 
 ## Transport: TLS
 

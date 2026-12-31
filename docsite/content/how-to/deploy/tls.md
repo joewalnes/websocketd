@@ -95,7 +95,9 @@ port. `https://example.com` with no port matches only port 443.
 If you would rather keep `--sameorigin`, make the proxy forward a `Host` that
 carries the public port, for example nginx's `proxy_set_header Host
 $host:$server_port;` on a `listen 443 ssl` server. Both sides then resolve to
-443 and the check passes. `--origin` is the simpler answer.
+443 and the check passes. If the proxy runs on the same machine, also add
+`--allowhost=example.com`: over loopback, `--sameorigin` accepts only
+loopback names unless you list others. `--origin` is the simpler answer.
 
 `--sameorigin` is a good fit when the browser talks to websocketd directly:
 local development, or serving the client page from the same websocketd with

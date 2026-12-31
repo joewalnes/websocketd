@@ -61,7 +61,7 @@ Not part of RFC 3875, and commonly provided by CGI-style servers.
 
 ## Request headers
 
-Every request header becomes one variable named `HTTP_` followed by the
+Every request header, with the two exceptions below, becomes one variable named `HTTP_` followed by the
 header name uppercased with each `-` replaced by `_`. `X-Forwarded-For`
 becomes `HTTP_X_FORWARDED_FOR`. All of them are client-controlled.
 
@@ -73,7 +73,14 @@ There is no `HTTP_HOST`. Go's HTTP server moves the `Host` header out of
 the header map before websocketd sees it; the host reaches the process as
 `SERVER_NAME` and `SERVER_PORT` instead.
 
-One header is dropped: a request header named `Proxy` never becomes
+A header whose own name contains an underscore is dropped, both here and
+for scripts under `--cgidir`. `X_Auth_User` would become
+`HTTP_X_AUTH_USER`, the same variable as `X-Auth-User`, so forwarding it
+would let a client override a value your proxy sets. If a client of yours
+sends such a header, rename it with dashes. `--loglevel=debug` logs each
+one dropped.
+
+The `Proxy` header is dropped too: a request header named `Proxy` never becomes
 `HTTP_PROXY`. Many HTTP client libraries route outbound requests through
 whatever `HTTP_PROXY` names, so forwarding it would let a remote caller
 redirect a spawned program's own traffic. This is the httpoxy
