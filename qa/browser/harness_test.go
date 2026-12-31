@@ -13,7 +13,7 @@
 //
 // This mirrors qa/integration/harness_test.go's approach (build the binary
 // fresh in TestMain rather than trust a stale one; go test's own cache
-// still applies the same way — see CLAUDE.md's note on re-running with
+// still applies the same way — see AGENTS.md's note on re-running with
 // -count=1 after changing libwebsocketd/, main.go or config.go).
 package browser
 

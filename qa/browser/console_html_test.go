@@ -24,7 +24,7 @@ var requiredIDs = []string{
 
 // TestDevConsoleHTMLParsesAndMatchesDOMContract uses a real HTML5 parser
 // (golang.org/x/net/html — available here because qa/browser is its own Go
-// module; see CLAUDE.md and the go.mod in this directory for why it must
+// module; see AGENTS.md and the go.mod in this directory for why it must
 // NOT be added to the root module) to check two things a regex-based
 // scanner cannot check as reliably:
 //
