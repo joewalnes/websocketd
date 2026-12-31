@@ -24,7 +24,7 @@ export default function () {
   const url = `ws://127.0.0.1:${__ENV.WS_PORT}/`;
   const count = 100;
 
-  const res = ws.connect(url, {}, function (socket) {
+  const res = ws.connect(url, { headers: { Origin: `http://127.0.0.1:${__ENV.WS_PORT}` } }, function (socket) {
     let sent = 0;
     let recv = 0;
     const payload = new ArrayBuffer(payloadSize);
