@@ -16,6 +16,21 @@ Breaking changes — read before upgrading:
       before: --sameorigin
       after:  --sameorigin --allowhost=example.com
 
+* Breaking change: --origin now refuses, at startup, an entry that could never
+  match. Such an entry used to be ignored, and the only sign was a 403 for
+  every page it was meant to allow. You need to act only if websocketd exits
+  with "--origin entry ... would never match", which also says what is wrong.
+  Common cases:
+
+      before: --origin=https://example.com/
+      after:  --origin=https://example.com
+
+      before: --origin=example.com, example.org
+      after:  --origin=example.com,example.org
+
+      before: --origin=*.example.com
+      after:  --origin=a.example.com,b.example.com
+
 Everything else:
 
 * Security fix: a client could hold a --maxforks slot forever after
@@ -56,8 +71,14 @@ Everything else:
 * Fix: --origin entries are now matched whatever the spelling of the host.
   An entry with an upper case letter (https://MyApp.example.com) never
   matched, because browsers send the host in lower case. An IPv6 entry with
-  the port wildcard ([::1]:*) never matched an origin with a port. Both got
-  HTTP 403. Scheme and port matching are unchanged.
+  the port wildcard ([::1]:*) never matched an origin with a port, nor did one
+  written in its long form. All got HTTP 403. Scheme and port matching are
+  unchanged.
+
+* Fix: an --origin entry for a browser extension, such as
+  chrome-extension://<id>, matches again without ":*". Making port matching
+  strict had broken it. An entry with no host, such as ":80", no longer
+  accepts requests that have no Origin header.
 
 * Website: refresh the homepage with a compact counting tutorial, scrolling
   language examples, and clearer feature and download sections. Fonts and
