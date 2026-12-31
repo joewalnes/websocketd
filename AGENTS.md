@@ -135,7 +135,9 @@ Bugs and tasks are tracked in GitHub Issues. Use `gh issue list` to view and `gh
 
 ## Agent operations
 
-Configuration for `/go-team` and any other unattended multi-agent run.
+Rules for unattended multi-agent runs. The setup version, requests lane and
+crew size configure the maintainer's own tooling, which is not in this repo.
+Agent definitions that depend on personal skills stay out of it too.
 
 **Setup version:** project-setup 2026-09-02
 

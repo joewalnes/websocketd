@@ -9,3 +9,7 @@ __pycache__/
 
 # built by `go build ./tools/gendocs`
 gendocs
+
+# personal agent definitions; they depend on tooling outside this repo
+.claude/agents/
+.codex/
