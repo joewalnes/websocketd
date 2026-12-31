@@ -237,6 +237,7 @@ Each level includes all levels above it in severity.
 ## CLI-018: --reverselookup=true
 
 **Priority**: P2
+**Automated**: `TestReverseLookupSetsRemoteHostForWebSocketChild` (qa/integration). Runs in CI on every push; a human need not repeat this case.
 **Preconditions**: DNS resolution available
 
 **Steps**:

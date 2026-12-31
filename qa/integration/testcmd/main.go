@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -68,6 +70,29 @@ func main() {
 	case "stderr":
 		fmt.Fprintln(os.Stderr, "stderr line")
 		fmt.Println("stdout line")
+
+	case "ignore-signals":
+		// Prints its pid, then refuses every rung of websocketd's teardown
+		// ladder except the last: SIGINT and SIGTERM are caught and reported
+		// rather than obeyed, and stdin is never read, so closing it ends
+		// nothing. Only SIGKILL stops this process.
+		//
+		// Reporting each signal on STDERR (which websocketd relays into its
+		// own log) is what lets a test assert the *order* the ladder
+		// escalated in, rather than only that the child eventually died.
+		sigs := make(chan os.Signal, 16)
+		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+		fmt.Println(os.Getpid())
+		for sig := range sigs {
+			name := "OTHER"
+			switch sig {
+			case syscall.SIGINT:
+				name = "SIGINT"
+			case syscall.SIGTERM:
+				name = "SIGTERM"
+			}
+			fmt.Fprintf(os.Stderr, "GOT-SIGNAL=%s\n", name)
+		}
 
 	case "output":
 		for _, arg := range args {
