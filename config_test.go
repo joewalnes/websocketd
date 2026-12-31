@@ -3,10 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/joewalnes/websocketd/internal/cliflags"
+	"github.com/joewalnes/websocketd/libwebsocketd"
 )
 
 // TestDefaultMaxForksIsFinite guards the security intent: the fork limit must
@@ -393,57 +394,52 @@ func TestParseSocketMode(t *testing.T) {
 	}
 }
 
-// TestValidateAnyOrigin covers the --anyorigin conflict rules: it is an
-// explicit opt-in to permissive behavior and cannot be combined with flags
-// that restrict origins.
-func TestValidateAnyOrigin(t *testing.T) {
+// TestApplyAccessFlags: what the library is asked for, given a command line.
+func TestApplyAccessFlags(t *testing.T) {
 	tests := []struct {
-		name        string
-		anyOrigin   bool
-		sameOrigin  bool
-		allowOrigin []string
-		wantErr     bool
+		args    []string
+		want    libwebsocketd.Config
+		wantErr bool
 	}{
-		{"anyorigin alone", true, false, nil, false},
-		{"anyorigin with sameorigin", true, true, nil, true},
-		{"anyorigin with origin list", true, false, []string{"a.com"}, true},
-		{"no flags at all", false, false, nil, false},
-		{"sameorigin alone", false, true, nil, false},
+		{nil, libwebsocketd.Config{}, false},
+		{[]string{"--sameorigin"}, libwebsocketd.Config{SameOrigin: true}, false},
+		{[]string{"--sameorigin=false"}, libwebsocketd.Config{AnyOrigin: true}, false},
+		{[]string{"--sameorigin=false", "--origin=a.com"}, libwebsocketd.Config{AllowOrigins: []string{"a.com"}}, false},
+		{[]string{"--origin=a.com,b.com", "--origin=c.com"}, libwebsocketd.Config{AllowOrigins: []string{"a.com", "b.com", "c.com"}}, false},
+		{[]string{"--allowmissingorigin"}, libwebsocketd.Config{AllowMissingOrigin: true}, false},
+		{[]string{"--url=https://a.com/x"}, libwebsocketd.Config{PublicURL: "https://a.com/x"}, false},
+		{[]string{"--allowedhost=a.com,10.0.0.1", "--allowedhost=::1", "--allowedhost=[::1]"}, libwebsocketd.Config{AllowedHosts: []string{"a.com", "10.0.0.1", "::1", "[::1]"}}, false},
+		{[]string{"--allowedhost=*"}, libwebsocketd.Config{AllowedHosts: []string{"*"}}, false},
+		// The operator chose the name given to --address. An IP needs no entry,
+		// and "*" must not turn into the wildcard.
+		{[]string{"--address=box.lan", "--address=10.0.0.1", "--address=[::1]", "--address=*"}, libwebsocketd.Config{AllowedHosts: []string{"box.lan"}}, false},
+		{[]string{"--origin="}, libwebsocketd.Config{}, true},
+		{[]string{"--origin=a.com, b.com"}, libwebsocketd.Config{}, true},
+		{[]string{"--origin=null"}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost="}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost=a.com:8080"}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost=[::1]:8080"}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost=https://a.com"}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost=a.com/"}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost=*.a.com"}, libwebsocketd.Config{}, true},
+		{[]string{"--allowedhost=a.com, b.com"}, libwebsocketd.Config{}, true},
+		{[]string{"--url="}, libwebsocketd.Config{}, true},
+		{[]string{"--url=a.com"}, libwebsocketd.Config{}, true},
+		{[]string{"--url=https://*"}, libwebsocketd.Config{}, true},
+		{[]string{"--url=https://me@a.com"}, libwebsocketd.Config{}, true},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := validateAnyOrigin(tt.anyOrigin, tt.sameOrigin, tt.allowOrigin)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validateAnyOrigin(%v, %v, %v) error = %v, wantErr %v",
-					tt.anyOrigin, tt.sameOrigin, tt.allowOrigin, err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestParseAllowHosts(t *testing.T) {
-	tests := []struct {
-		in         string
-		sameOrigin bool
-		want       []string
-		wantErr    bool
-	}{
-		{"", false, nil, false},
-		{"", true, nil, false},
-		{"example.com", true, []string{"example.com"}, false},
-		{"example.com,10.0.0.1,::1,[2001:db8::1]", true, []string{"example.com", "10.0.0.1", "::1", "[2001:db8::1]"}, false},
-		{"example.com", false, nil, true},             // does nothing without --sameorigin
-		{"example.com:8080", true, nil, true},         // would never match
-		{"[::1]:8080", true, nil, true},               // likewise
-		{"https://example.com", true, nil, true},      // an origin, not a host
-		{"*.example.com", true, nil, true},            // no wildcards
-		{"example.com,", true, nil, true},             // empty entry
-		{"example.com, example.org", true, nil, true}, // a space is not a separator
-	}
-	for _, tt := range tests {
-		got, err := parseAllowHosts(tt.in, tt.sameOrigin)
-		if (err != nil) != tt.wantErr || strings.Join(got, "|") != strings.Join(tt.want, "|") {
-			t.Errorf("parseAllowHosts(%q, %v) = %q, %v; want %q, error %v", tt.in, tt.sameOrigin, got, err, tt.want, tt.wantErr)
+		fv := cliflags.Register()
+		if err := fv.FS.Parse(tt.args); err != nil {
+			t.Fatalf("%v: %v", tt.args, err)
+		}
+		var got libwebsocketd.Config
+		err := applyAccessFlags(fv, &got)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%v: error %v, want error %v", tt.args, err, tt.wantErr)
+		}
+		if err == nil && !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%v: got %+v, want %+v", tt.args, got, tt.want)
 		}
 	}
 }

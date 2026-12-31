@@ -69,7 +69,7 @@ func parseAllowedOrigin(entry string) (allowedOrigin, error) {
 	case a.host == "":
 		return a, errors.New("it names no host")
 	case a.host == "null":
-		return a, errors.New("the null origin cannot be listed")
+		return a, errors.New("the null origin, of a page opened as a file, cannot be listed because any website can make such a page; serve the page over HTTP instead, for example with --staticdir")
 	case strings.Contains(a.host, "*"):
 		return a, errors.New("a wildcard is only supported as the port, like example.com:*")
 	case strings.HasPrefix(host, "["):

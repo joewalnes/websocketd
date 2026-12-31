@@ -282,7 +282,7 @@ Each level includes all levels above it in severity.
 **Automated**: `TestSEC001_SameOriginAccepted`, `TestSEC002_SameOriginRejected` (qa/integration). Runs in CI on every push; a human need not repeat this case.
 
 **Steps**:
-1. `websocketd --port=8080 --sameorigin cat`
+1. `websocketd --port=8080 cat` (the default; `--sameorigin` is the same)
 2. Connect from same origin (page served from localhost:8080)
 3. Connect from cross origin (page served from different host)
 

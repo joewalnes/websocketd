@@ -2,19 +2,49 @@ Unreleased
 
 Breaking changes — read before upgrading:
 
-* Breaking change: --sameorigin now rejects a public Host name on a
-  connection that arrives over loopback, with HTTP 403. This closes a hole:
-  it only compared Origin with Host, so a web page could point its own DNS
-  name at 127.0.0.1 (DNS rebinding), send a matching pair, and drive a
-  server meant for local use. Over loopback, Host must now be localhost, a
-  name under it, or a loopback IP. --origin was never open to this.
+* Breaking change: a WebSocket is now accepted only from a page that this
+  websocketd served itself (same scheme, host and port). 0.4.1 and earlier
+  accepted any page, so every website you visited could run and talk to the
+  program behind a websocketd it could reach, including one on your own
+  machine. Others get HTTP 403, and websocketd prints why, and which flag to
+  add, the first time it happens. You need to act if:
 
-  You need to act only if you use --sameorigin behind a reverse proxy on
-  the same machine that forwards the public Host. To migrate, name that
-  host with the new --allowhost flag:
+    - your pages come from another host or port. Name them:
 
-      before: --sameorigin
-      after:  --sameorigin --allowhost=example.com
+          before: websocketd --port=8080 ./app
+          after:  websocketd --port=8080 --origin=https://www.example.com ./app
+
+      This also applies to a development server, such as
+      --origin=http://localhost:3000.
+
+    - you open your page from disk, as a file:// URL. Serve it instead:
+
+          after:  websocketd --port=8080 --staticdir=public ./app
+
+    - scripts or other clients that are not browsers connect, and send no
+      Origin header:
+
+          after:  websocketd --port=8080 --allowmissingorigin ./app
+
+  --sameorigin=false without --origin brings back the old behavior.
+
+* Breaking change: a request is now answered only if it reached websocketd as
+  localhost, by IP address, or by a name you gave it. This applies to
+  WebSocket, static files, CGI, the dev console and --redirport, and stops
+  DNS rebinding, where a website points a name of its own at your machine and
+  so becomes the "same origin". Others get HTTP 403, also explained when it
+  happens. You need to act if clients use a host name. Say what they open:
+
+      before: websocketd --port=8080 ./app
+      after:  websocketd --port=8080 --url=https://example.com ./app
+
+  The new --url also covers a proxy that ends TLS, where websocketd takes
+  its own pages for http ones and would refuse them. For further names there
+  is --allowedhost=example.com,example.org. --allowedhost='*' turns this off.
+
+* Breaking change: --sameorigin now compares the scheme as well as the host
+  and port. You need to act only if you use it behind a proxy that ends TLS
+  and forwards a Host with the port 443. Add --url, as above.
 
 * Breaking change: --origin now refuses, at startup, an entry that could never
   match. Such an entry used to be ignored, and the only sign was a 403 for
@@ -32,6 +62,16 @@ Breaking changes — read before upgrading:
       after:  --origin=a.example.com,b.example.com
 
 Everything else:
+
+* New: --origin can be given more than once, as well as with commas.
+  An empty --origin= is refused instead of meaning any origin.
+
+* Change: the startup log says which pages may connect, and shows a server that
+  listens on all interfaces as localhost instead of by the machine's name.
+
+* Change: an upgrade is refused before anything is done for it. A page that
+  may not connect now gets 403 where it could get 404 or 429, and an Origin or
+  Host header that is not valid gets 400.
 
 * Security fix: a client could hold a --maxforks slot forever after
   disconnecting. If the wrapped program was not reading its stdin and the
@@ -538,15 +578,6 @@ Everything else:
 * Change: per-connection ids (the UNIQUE_ID environment variable) are now
   crypto-random hex instead of a timestamp; a UnixNano id was guessable and
   coarse enough to collide under bursts
-
-* Security: websocketd now prints a prominent startup warning when no origin
-  policy is configured (--sameorigin/--origin). Without a policy, any web page
-  open in any browser that can reach the server can connect and drive the
-  commands it serves - browsers do not restrict cross-origin WebSocket
-  connections. A new --anyorigin flag explicitly opts in to the current
-  permissive behavior and silences the warning. Announced behavior change
-  for a future release: websocketd will then default to --sameorigin, and
-  setups that rely on accepting any origin should pass --anyorigin
 
 * New: --socketmode=0700-style flag pins the Unix socket file's permissions
   instead of leaving them to the process umask, which under permissive umasks

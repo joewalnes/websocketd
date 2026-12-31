@@ -21,7 +21,8 @@ import (
 // newConsoleServer starts a real HTTP server serving only the dev console.
 func newConsoleServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	cfg := &Config{DevConsole: true, StartupTime: time.Now()}
+	// Any Host is let in, so that the tests can send hostile ones to the page.
+	cfg := &Config{DevConsole: true, StartupTime: time.Now(), AllowedHosts: []string{"*"}}
 	h := NewWebsocketdServer(cfg, RootLogScope(LogError, func(l *LogScope, level LogLevel, levelName string, category string, msg string, args ...interface{}) {
 	}), 0)
 	srv := httptest.NewServer(h)

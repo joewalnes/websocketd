@@ -22,23 +22,31 @@ type Config struct {
 	MaxFrameSize     int64         // Max inbound WebSocket message size in bytes (0 = unlimited)
 
 	// settings
-	Binary         bool     // Use binary communication (send data in chunks they are read from process)
-	PassStderr     bool     // Forward STDERR to WebSocket clients as tagged JSON messages, alongside tagged STDOUT
-	ReverseLookup  bool     // Perform reverse DNS lookups on hostnames (useful, but slower).
-	Ssl            bool     // websocketd works with --ssl which means TLS is in use
-	SslCaFile      string   // CA certificate file for client certificate verification (mutual TLS).
-	ScriptDir      string   // Base directory for websocket scripts.
-	UsingScriptDir bool     // Are we running with a script dir.
-	StaticDir      string   // If set, static files will be served from this dir over HTTP.
-	CgiDir         string   // If set, CGI scripts will be served from this dir over HTTP.
-	DevConsole     bool     // Enable dev console. This disables StaticDir and CgiDir.
-	AllowOrigins   []string // List of allowed origin addresses for websocket upgrade.
-	SameOrigin     bool     // If set, requires websocket upgrades to be performed from same origin only.
-	AllowHosts     []string // With SameOrigin, Host names accepted over loopback besides the loopback ones.
-	AnyOrigin      bool     // If set, explicitly allows upgrades from any origin (the current default); silences the no-policy startup warning.
+	Binary         bool   // Use binary communication (send data in chunks they are read from process)
+	PassStderr     bool   // Forward STDERR to WebSocket clients as tagged JSON messages, alongside tagged STDOUT
+	ReverseLookup  bool   // Perform reverse DNS lookups on hostnames (useful, but slower).
+	Ssl            bool   // websocketd works with --ssl which means TLS is in use
+	SslCaFile      string // CA certificate file for client certificate verification (mutual TLS).
+	ScriptDir      string // Base directory for websocket scripts.
+	UsingScriptDir bool   // Are we running with a script dir.
+	StaticDir      string // If set, static files will be served from this dir over HTTP.
+	CgiDir         string // If set, CGI scripts will be served from this dir over HTTP.
+	DevConsole     bool   // Enable dev console. This disables StaticDir and CgiDir.
 	Headers        []string
 	HeadersWs      []string
 	HeadersHTTP    []string
+
+	// Which pages may open a WebSocket. With none of these set, only pages that
+	// this server served itself: same scheme, host and port.
+	AllowOrigins       []string // If not nil, replaces that default with a list, see ValidateOriginEntry.
+	SameOrigin         bool     // Require the same origin in addition to AllowOrigins, if both are set.
+	AnyOrigin          bool     // Do not check the origin, unless AllowOrigins or SameOrigin is set.
+	AllowMissingOrigin bool     // Accept clients that send no Origin header. One that is sent is still checked.
+
+	// Which names the server may be reached by, for all requests. localhost and
+	// IP addresses always are. This is what stops DNS rebinding.
+	PublicURL    string   // URL clients use to reach this server, if not the one it listens on. See ValidatePublicURL.
+	AllowedHosts []string // More host names, or "*" for any. See ValidateAllowedHost.
 
 	// created environment
 	Env       []string // Additional environment variables to pass to process ("key=value").

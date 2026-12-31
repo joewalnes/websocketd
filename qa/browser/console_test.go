@@ -38,12 +38,13 @@ import (
 // newBrowserContext gives the caller a fresh headless Chrome tab with its
 // own --user-data-dir (t.TempDir(), never shared — two chromedp sessions on
 // the same profile directory crash each other) and a 30s overall budget.
-func newBrowserContext(t *testing.T) context.Context {
+func newBrowserContext(t *testing.T, extra ...chromedp.ExecAllocatorOption) context.Context {
 	t.Helper()
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(chromeExecPath),
 		chromedp.UserDataDir(t.TempDir()),
 	)
+	opts = append(opts, extra...)
 	actx, acancel := chromedp.NewExecAllocator(context.Background(), opts...)
 	t.Cleanup(acancel)
 	ctx, cancel := chromedp.NewContext(actx)

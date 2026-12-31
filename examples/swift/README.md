@@ -2,10 +2,10 @@
 
 ### Count
 
-Run the following line and open "html/count.html" from the websocketd examples directory.
+Run the following line from this directory and open "http://localhost:8080/count.html" in your browser.
 
 ```
-$ websocketd --port=8080 count.swift
+$ websocketd --port=8080 --staticdir=../html count.swift
 ```
 
 ### Greeter

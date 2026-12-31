@@ -39,6 +39,11 @@ A short screen recording of a session is at
 Nothing about the page is configurable. It is a single HTML file with its
 CSS and JavaScript inline, compiled into the binary with `//go:embed`.
 
+The page can always connect to the server it came from. Connecting it to
+another websocketd takes `--origin` on that one, with the origin of the
+console. If a connection never opens, the browser does not tell the page why,
+so look at the output of the server.
+
 ## Mutual exclusions
 
 `--devconsole` cannot be combined with `--staticdir` or with `--cgidir`.

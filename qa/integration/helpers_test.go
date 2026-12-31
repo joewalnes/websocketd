@@ -2,6 +2,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -369,7 +370,7 @@ func (s *Server) ConnectTLS(path string) *WSClient {
 		TLSClientConfig:  &tls.Config{InsecureSkipVerify: true},
 	}
 	url := fmt.Sprintf("wss://127.0.0.1:%d%s", s.Port, path)
-	conn, _, err := dialer.Dial(url, nil)
+	conn, _, err := dialer.Dial(url, http.Header{"Origin": {s.Origin()}})
 	if err != nil {
 		s.t.Fatalf("failed to connect to %s: %v", url, err)
 	}
@@ -379,8 +380,18 @@ func (s *Server) ConnectTLS(path string) *WSClient {
 	return ws
 }
 
+// Origin is what a browser sends as Origin from a page this server served.
+func (s *Server) Origin() string {
+	return strings.TrimSuffix(s.HTTPURL(""), "/")
+}
+
 // TryConnect attempts a WebSocket connection, returning error instead of failing.
+// Nil headers stand for a page the server itself served. Any other value is sent
+// as it is, so http.Header{} is a client that sends no Origin.
 func (s *Server) TryConnect(path string, headers http.Header) (*WSClient, *http.Response, error) {
+	if headers == nil {
+		headers = http.Header{"Origin": {s.Origin()}}
+	}
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
 	scheme := "ws"
 	if s.IsHTTPS {
@@ -612,7 +623,11 @@ func waitForPort(t *testing.T, port int, timeout time.Duration) {
 // Used for testing flags that cause immediate exit (--version, --help, errors).
 func runWebsocketd(t *testing.T, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
-	cmd := exec.Command(websocketdBin, args...)
+	// Arguments that should have been refused leave a server running instead.
+	// Kill it, so that the test fails on its exit code rather than hanging.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, websocketdBin, args...)
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf

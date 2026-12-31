@@ -27,57 +27,22 @@ header saying where the page came from, and will then connect
 regardless of what your server thinks of the answer. Deciding what to do
 with that header is entirely the server's job.
 
-By default, websocketd accepts every origin. That default exists to
-make local development frictionless, and it is fully permissive: a
-websocketd you started to try something out on your laptop can be driven
-by any web page you happen to visit while it is running. The page cannot
-see your filesystem, but it can talk to the program you wrapped, and
-that program can.
+By default, websocketd accepts a WebSocket only from a page it served
+itself: the same scheme, host and port. Up to 0.4.1 it accepted every
+page. That made a websocketd you started to try something out on your
+laptop drivable by any web page you happened to visit while it was
+running. The page could not see your filesystem, but it could talk to the
+program you wrapped, and that program could.
 
-Because that is easy to miss, websocketd prints a warning about it to
-stderr every time it starts without an origin policy. The
-warning goes to stderr rather than into the log stream on
-stdout, so that redirecting the log to a file still leaves the
-notice visible on the console. It names the three ways to resolve it.
+When a page is refused, the browser says almost nothing about why. So
+websocketd does: the first refusal of each kind is explained on stderr,
+with the flag that would allow it. The log on stdout has a line for every
+refusal.
 
-`--sameorigin` accepts an upgrade only when the `Origin` header matches
-the `Host` of the same request. It is the natural choice when websocketd
-is the thing the browser talks to directly, including when websocketd
-serves the client page itself. It is a poor fit behind a
-TLS-terminating reverse proxy, where the browser's origin implies port
-443 and the proxied request implies port 80, so every upgrade is
-rejected.
-
-Comparing the two headers is not enough on its own, because of DNS
-rebinding. An attacker serves a page from a name they own and then points
-that name at 127.0.0.1. The browser now sends your local server a request
-whose `Origin` and `Host` both carry the attacker's name, and they match.
-So when a connection arrives over loopback, `--sameorigin` also requires
-`Host` to be `localhost`, a name under it, or a loopback IP. No attacker
-can own those.
-
-A reverse proxy on the same machine also connects over loopback, and may
-forward the public `Host`. List that name with `--allowhost=example.com`
-to accept it. Connections that arrive on any other address are not
-checked this way, since websocketd cannot know which names are yours, so
-rebinding to a LAN address is not covered. `--origin` is not affected by
-rebinding at all: the page's origin still carries the attacker's name, and
-that is not on your list.
-
-`--origin` takes an explicit list of acceptable origins and is matched
-against the `Origin` header alone. That makes it the right tool behind a
-proxy, and the right tool whenever you know the public origin your
-clients will come from.
-
-`--anyorigin` says you have considered the question and chosen the
-permissive answer, and silences the warning. It is meaningful precisely
-because it is a decision. Reach for it when authentication happens in
-front of websocketd, or when nothing but localhost can reach the port,
-and not merely to quiet the console.
-
-The three are not interchangeable. `--anyorigin` contradicts the other
-two and websocketd refuses to start if you combine them. `--sameorigin`
-and `--origin` compose, and an upgrade must then satisfy both.
+`--origin` replaces the default with a list of page origins. Use it when
+your pages come from somewhere else: another host, or a development server
+on another port. An entry names the origin of the page, not the address of
+websocketd.
 
 Origin matching is strict about ports, deliberately. An entry naming a
 port matches that port only. An entry with no port matches only the
@@ -87,12 +52,50 @@ very different sensitivities, and allowlisting a web app should not
 also allowlist whatever is on the port next door. Where a host really
 is uniformly trusted, an explicit `:*` suffix says so.
 
-A future release will default to `--sameorigin`. No date is set. If you
-depend on today's permissive default, pass `--anyorigin` now and the
-change will not move under you.
+`--url` tells websocketd the address its users open. A proxy that ends
+TLS leaves websocketd seeing plain HTTP, so its own idea of its address is
+wrong, and its own pages look foreign to it. websocketd does not take the
+answer from headers like `X-Forwarded-Proto`, because it cannot tell a
+proxy's header from a client's.
 
-The origin policy is a control on browsers, and a good one, because a
-browser reliably tells the truth in the `Origin` header. It is not a control on anything else. A script
+`--sameorigin=false` accepts every page again. Reach for it when
+authentication happens in front of websocketd, or when no browser can
+reach the port. Given together with `--origin`, the list still applies.
+`--sameorigin` and `--origin` together mean that a page has to pass both.
+
+### Requests without a usable origin
+
+Browsers send `Origin` with every WebSocket request. Scripts and command
+line tools mostly do not, and are refused by default.
+`--allowmissingorigin` lets them in while every page is still checked.
+
+A page opened straight from disk sends `Origin: null`. So does a sandboxed
+frame on any website, so `null` identifies nothing, and there is no flag
+that accepts it by itself. Serve the page over HTTP instead, for example
+with `--staticdir`.
+
+## Which names the server answers to
+
+The origin check alone has a hole, called DNS rebinding. An attacker serves
+a page from a name they own and then points that name at 127.0.0.1, or at
+an address on your network. The browser now sends your server a request
+whose `Origin` and `Host` both carry the attacker's name. They match, and
+as far as the browser is concerned the page and the server are the same
+site. It can read your static files too, not just open a WebSocket.
+
+So websocketd checks `Host` on every request it answers, whatever the
+origin policy. It accepts `localhost`, names under it, and IP addresses,
+none of which an attacker can point anywhere. Any other name gets `403
+Forbidden` unless you said it is yours, with `--url`, `--allowedhost` or
+`--address`. `--allowedhost='*'` turns the check off.
+
+A request over HTTP/1.0 may have no `Host` at all, and is let through.
+Load balancers send those as health checks, and browsers do not.
+
+## What an origin check is worth
+
+Both checks are controls on browsers, and good ones, because a browser
+reliably tells the truth in these headers. They control nothing else. A script
 with a WebSocket library sets whatever origin it likes. Origin policy
 raises the floor against hostile web pages; it is not authentication.
 

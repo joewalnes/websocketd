@@ -32,7 +32,7 @@ COPY myscript.sh /app/myscript.sh
 RUN chmod +x /app/myscript.sh
 USER websocketd
 EXPOSE 8080
-ENTRYPOINT ["websocketd", "--port=8080", "--address=0.0.0.0", "--origin=https://example.com", "/app/myscript.sh"]
+ENTRYPOINT ["websocketd", "--port=8080", "--address=0.0.0.0", "--url=https://example.com", "/app/myscript.sh"]
 ```
 
 Build it and run it:
@@ -42,7 +42,9 @@ docker build -t myapp-ws .
 docker run --init -p 8080:8080 myapp-ws
 ```
 
-`ws://localhost:8080/` now reaches your script.
+The container now answers on port 8080. `--url` is the address your users open.
+To try the image on your own machine first, use `--url=http://localhost:8080`,
+or leave the flag out.
 
 ## `--address=0.0.0.0`
 
@@ -76,7 +78,7 @@ binary in the image and make it the entrypoint:
 
 ```dockerfile
 RUN apk add --no-cache tini
-ENTRYPOINT ["/sbin/tini", "--", "websocketd", "--port=8080", "--address=0.0.0.0", "/app/myscript.sh"]
+ENTRYPOINT ["/sbin/tini", "--", "websocketd", "--port=8080", "--address=0.0.0.0", "--url=https://example.com", "/app/myscript.sh"]
 ```
 
 ## Your script's runtime must be in the image
@@ -96,9 +98,8 @@ helper needs glibc, base the runtime stage on `debian:bookworm-slim` instead.
 ## Logs
 
 websocketd writes to stdout and stderr and never to a file, so `docker logs`
-is the log. The origin-policy startup banner goes to stderr and appears there
-on every start until you give websocketd an origin policy, which the
-`ENTRYPOINT` above does with `--origin`.
+is the log. If a page or a host name is refused, the explanation goes to
+stderr and appears there too.
 
 ## Next
 

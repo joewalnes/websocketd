@@ -19,21 +19,21 @@ Interfaces to bind to (e.g. 127.0.0.1 or [::1]).
 
 May be given more than once to bind several interfaces. Every address listens on the same --port.
 
-### `--allowhost=ALLOWHOST`
+### `--allowedhost`
 
-**Default:** `"" (empty)`
+**Default:** `none (may be given multiple times)`
 
-Host names to accept over loopback in addition to localhost and loopback IPs, for --sameorigin behind a reverse proxy on the same machine.
+Host names this server may be reached by, in addition to localhost and IP addresses.
 
-A comma-separated list of names or IPs, without scheme, port or wildcards. Use it with --sameorigin when a reverse proxy on the same machine forwards the public Host. It applies only to connections that arrive over loopback, and Origin must still match Host. Rejected at startup without --sameorigin. See [security model](/understanding/security-model/).
+Entries are comma-separated, without scheme or port, and the flag may be given more than once. Every request is checked, for WebSocket, static files, CGI, the dev console and --redirport alike, whatever the origin policy. One that names another host gets 403. This stops DNS rebinding, where a website points a name of its own at your machine. Subdomains have to be listed one by one. The value * accepts any name, and logs a warning at startup. A name given to --address is accepted without being listed. See [security model](/understanding/security-model/).
 
-### `--anyorigin`
+### `--allowmissingorigin`
 
 **Default:** `false`
 
-Explicitly accept any origin (the current default) and silence the origin-policy startup warning.
+Also accept WebSocket clients that send no Origin header, such as scripts.
 
-States the current permissive-origin default explicitly and silences the origin-policy warning websocketd prints to stderr at startup. Combining it with --sameorigin or --origin is rejected at startup, since those restrict what this flag accepts. A future websocketd release defaults to --sameorigin instead. See [security model](/understanding/security-model/).
+Browsers always send Origin with a WebSocket request, so this admits no web pages. An Origin that is sent is still checked, and one that is empty or null does not count as missing. See [security model](/understanding/security-model/).
 
 ### `--binary`
 
@@ -133,13 +133,13 @@ Max inbound WebSocket message size in bytes (0 = unlimited).
 
 An inbound WebSocket message larger than this limit is rejected and the connection is closed with status 1009 (message too big), which bounds how much one client can make websocketd buffer. Zero disables the limit. A negative value is rejected at startup with exit code 1, because it would otherwise read as unlimited and silently remove the limit (issue #472). See [security model](/understanding/security-model/).
 
-### `--origin=ORIGIN`
+### `--origin`
 
-**Default:** `"" (empty)`
+**Default:** `none (may be given multiple times)`
 
-Restrict upgrades if origin does not match the list.
+Accept WebSocket connections from pages on these origins, instead of only from this server's own.
 
-Entries are comma-separated. An entry with no scheme (just host[:port]) matches both http and https origins; an entry prefixed "https://" matches https only. An entry with an explicit port matches that port only. An entry with no port matches only the default port of a scheme it accepts, 80 for http and 443 for https. Appending ":*" to an entry matches any port on that host (issue #473); a port written alongside it is redundant rather than narrowing, so example.com:443:* accepts every port exactly as example.com:* does. An entry that could never match, such as one with a path, a trailing slash or a host wildcard, is refused at startup. Combining this flag with --anyorigin is rejected at startup. See [security model](/understanding/security-model/).
+Entries are comma-separated, and the flag may be given more than once. The list replaces the default, so if websocketd also serves pages itself, list its own origin too. An entry with no scheme (just host[:port]) matches both http and https origins; an entry prefixed "https://" matches https only. An entry with an explicit port matches that port only. An entry with no port matches only the default port of a scheme it accepts, 80 for http and 443 for https. Appending ":*" to an entry matches any port on that host (issue #473); a port written alongside it is redundant rather than narrowing, so example.com:443:* accepts every port exactly as example.com:* does. An entry that could never match, such as one with a path, a trailing slash or a host wildcard, is refused at startup, and so is null, the origin of a page opened as a file. See [security model](/understanding/security-model/).
 
 ### `--passenv=PASSENV`
 
@@ -193,9 +193,9 @@ Sets REMOTE_HOST to the result of a reverse DNS lookup of the client's address i
 
 **Default:** `false`
 
-Restrict upgrades if origin and host headers differ.
+Accept WebSocket connections only from pages this server served. This is the default unless --origin is given; --sameorigin=false turns it off.
 
-Accepts an upgrade only when the host and port in the request's Origin header match the host and port in its Host header. A request with no Origin header is treated as origin "file:" and does not match. On a connection that arrives over loopback, Host must also be localhost, a name under it, or a loopback IP, which stops DNS rebinding; --allowhost adds to that list. Combining it with --anyorigin is rejected at startup. See [security model](/understanding/security-model/).
+The same origin means the same scheme, host and port as this server, or as --url if that is given. This is what happens without any flag. Giving it together with --origin means that a page has to pass both checks. --sameorigin=false without --origin accepts a WebSocket from every page, as 0.4.1 did, so any website you visit can use the server; with --origin it changes nothing. See [security model](/understanding/security-model/).
 
 ### `--socketmode=SOCKETMODE`
 
@@ -252,6 +252,14 @@ Four kinds of request are answered with 404 rather than served: a path with a se
 Path of a Unix domain socket to listen on, in addition to (or instead of) --address/--port.
 
 Served in addition to the TCP listener. When --unixsocket is the only listening flag given, with no --port, --address, or --redirport, no TCP listener is started at all. At startup a socket file already at the path is probed: if nothing is listening on it, it is removed as stale and rebound; if something is, websocketd exits with code 3 rather than making the running server unreachable. The file is not removed on exit.
+
+### `--url=URL`
+
+**Default:** `"" (empty)`
+
+The URL clients use to reach this server, when a proxy or DNS name makes it differ from the one it listens on.
+
+Use it when a proxy in front of websocketd ends TLS or changes the port, for example --url=https://example.com. The host name in it is accepted like one given to --allowedhost, pages from its origin are the ones the default policy accepts, and the startup log shows it. Headers such as X-Forwarded-Host are not used, since a client can send those as well. A path is allowed but only shown. --address and --port still decide what is listened on. See [serve over wss://](/how-to/deploy/tls/).
 
 ### `--version`
 

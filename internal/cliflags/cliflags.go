@@ -79,15 +79,15 @@ type Set struct {
 	RedirPort              *int
 
 	// lib config options
-	Binary, PassStderr    *bool
-	ReverseLookup         *bool
-	ScriptDir, StaticDir  *string
-	CgiDir                *string
-	DevConsole            *bool
-	PassEnv               *string
-	SameOrigin, AnyOrigin *bool
-	AllowOrigins          *string
-	AllowHosts            *string
+	Binary, PassStderr             *bool
+	ReverseLookup                  *bool
+	ScriptDir, StaticDir           *string
+	CgiDir                         *string
+	DevConsole                     *bool
+	PassEnv                        *string
+	SameOrigin, AllowMissingOrigin *bool
+	AllowOrigins, AllowedHosts     Arglist
+	URL                            *string
 
 	Headers, HeadersWs, HeadersHttp Arglist
 }
@@ -138,10 +138,11 @@ func Register() *Set {
 	fv.CgiDir = fv.FS.String("cgidir", "", "Serve CGI scripts from this directory over HTTP")
 	fv.DevConsole = fv.FS.Bool("devconsole", false, "Enable development console (cannot be used in conjunction with --staticdir or --cgidir)")
 	fv.PassEnv = fv.FS.String("passenv", defaultPassEnv[runtime.GOOS], "List of envvars to pass to subprocesses (others will be cleaned out)")
-	fv.SameOrigin = fv.FS.Bool("sameorigin", false, "Restrict upgrades if origin and host headers differ")
-	fv.AllowHosts = fv.FS.String("allowhost", "", "Host names to accept over loopback in addition to localhost and loopback IPs, for --sameorigin behind a reverse proxy on the same machine")
-	fv.AnyOrigin = fv.FS.Bool("anyorigin", false, "Explicitly accept any origin (the current default) and silence the origin-policy startup warning")
-	fv.AllowOrigins = fv.FS.String("origin", "", "Restrict upgrades if origin does not match the list")
+	fv.SameOrigin = fv.FS.Bool("sameorigin", false, "Accept WebSocket connections only from pages this server served. This is the default unless --origin is given; --sameorigin=false turns it off")
+	fv.FS.Var(&fv.AllowOrigins, "origin", "Accept WebSocket connections from pages on these origins, instead of only from this server's own")
+	fv.AllowMissingOrigin = fv.FS.Bool("allowmissingorigin", false, "Also accept WebSocket clients that send no Origin header, such as scripts")
+	fv.URL = fv.FS.String("url", "", "The URL clients use to reach this server, when a proxy or DNS name makes it differ from the one it listens on")
+	fv.FS.Var(&fv.AllowedHosts, "allowedhost", "Host names this server may be reached by, in addition to localhost and IP addresses")
 
 	fv.Headers = Arglist(make([]string, 0))
 	fv.HeadersWs = Arglist(make([]string, 0))
@@ -151,4 +152,12 @@ func Register() *Set {
 	fv.FS.Var(&fv.HeadersHttp, "header-http", "Custom headers for all but WebSocket upgrade HTTP responses.")
 
 	return &fv
+}
+
+// IsSet reports whether the flag was given on the command line. For
+// --sameorigin, being off by choice and not being mentioned are different.
+func (fv *Set) IsSet(name string) bool {
+	set := false
+	fv.FS.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
 }

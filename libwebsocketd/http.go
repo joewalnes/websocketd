@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/cgi"
 	"net/textproto"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -33,6 +32,13 @@ type WebsocketdServer struct {
 	Log      *LogScope
 	forks    chan byte
 	hostname string // cached os.Hostname(), computed once at startup
+
+	// Explain, if set, is given a text for whoever runs the server the first
+	// time a request is refused for its Host or Origin: why, and what to
+	// change. It is several lines long, safe to print to a terminal, and
+	// comes in addition to the line in the log. Set it before serving.
+	Explain   func(text string)
+	explained explainer
 
 	// The CGI mount prefix (see cgiMountPrefix) depends only on --staticdir
 	// and --cgidir, but deciding it costs a filesystem resolution of both,
@@ -101,10 +107,31 @@ func isWebSocketUpgrade(req *http.Request) bool {
 		upgradeRe.MatchString(hdrs.Get("Connection"))
 }
 
-// ServeHTTP muxes between WebSocket handler, CGI handler, DevConsole, Static HTML or 404.
-func (h *WebsocketdServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+// requestLog returns the scope that everything about req is logged in.
+func (h *WebsocketdServer) requestLog(req *http.Request) *LogScope {
 	log := h.Log.NewLevel(h.Log.LogFunc)
 	log.Associate("url", h.TellURL("http", req.Host, req.RequestURI))
+	return log
+}
+
+// takesUpgrade reports whether req is a WebSocket upgrade that this server
+// has something to connect to.
+func (h *WebsocketdServer) takesUpgrade(req *http.Request) bool {
+	return (h.Config.CommandName != "" || h.Config.UsingScriptDir) && isWebSocketUpgrade(req)
+}
+
+// ServeHTTP muxes between WebSocket handler, CGI handler, DevConsole, Static HTML or 404.
+func (h *WebsocketdServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	log := h.requestLog(req)
+
+	upgrade := h.takesUpgrade(req)
+	if r := h.Config.checkRequest(req, upgrade); r != nil {
+		if remote, err := GetRemoteInfo(req.RemoteAddr, false); err == nil {
+			log.Associate("remote", remote.Host)
+		}
+		h.refuse(w, upgrade, r, log)
+		return
+	}
 
 	if h.serveWebSocket(w, req, log) {
 		return
@@ -129,10 +156,7 @@ func (h *WebsocketdServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 // serveWebSocket handles WebSocket upgrade requests. Returns true if handled.
 func (h *WebsocketdServer) serveWebSocket(w http.ResponseWriter, req *http.Request, log *LogScope) bool {
-	if h.Config.CommandName == "" && !h.Config.UsingScriptDir {
-		return false
-	}
-	if !isWebSocketUpgrade(req) {
+	if !h.takesUpgrade(req) {
 		return false
 	}
 
@@ -155,6 +179,10 @@ func (h *WebsocketdServer) serveWebSocket(w http.ResponseWriter, req *http.Reque
 		return true
 	}
 
+	if origin := req.Header.Get("Origin"); origin != "" {
+		log.Associate("origin", origin)
+	}
+
 	var headers http.Header
 	if len(h.Config.Headers)+len(h.Config.HeadersWs) > 0 {
 		headers = http.Header(make(map[string][]string))
@@ -164,15 +192,14 @@ func (h *WebsocketdServer) serveWebSocket(w http.ResponseWriter, req *http.Reque
 
 	upgrader := &websocket.Upgrader{
 		HandshakeTimeout: h.Config.HandshakeTimeout,
-		CheckOrigin: func(r *http.Request) bool {
-			return checkOrigin(req, h.Config, log) == nil
-		},
+		// ServeHTTP has checked it, before anything was started for this
+		// request. The upgrader's own check would only allow the same origin.
+		CheckOrigin: func(*http.Request) bool { return true },
 	}
 	conn, err := upgrader.Upgrade(w, req, headers)
 	if err != nil {
-		// gorilla's Upgrade has already written its error response (403 for
-		// a rejected origin, 400 for a bad handshake), so writing another one
-		// here only made net/http log "superfluous response.WriteHeader".
+		// gorilla's Upgrade has already written its error response (400 for
+		// a bad handshake), so writing another one here only made net/http log "superfluous response.WriteHeader".
 		log.Access("session", "Unable to Upgrade: %s", err)
 		return true
 	}
@@ -808,93 +835,6 @@ func (h *WebsocketdServer) noteForkCompleted() {
 			return
 		}
 	}
-}
-
-func checkOrigin(req *http.Request, config *Config, log *LogScope) (err error) {
-	origin := req.Header.Get("Origin")
-	if origin == "" || (origin == "null" && config.AllowOrigins == nil) {
-		origin = "file:"
-	}
-
-	originParsed, err := url.ParseRequestURI(origin)
-	if err != nil {
-		log.Access("session", "Origin parsing error: %s", err)
-		return err
-	}
-
-	log.Associate("origin", originParsed.String())
-
-	if config.SameOrigin || config.AllowOrigins != nil {
-		originServer, originPort, err := tellHostPort(originParsed.Host, originParsed.Scheme == "https")
-		if err != nil {
-			log.Access("session", "Origin hostname parsing error: %s", err)
-			return err
-		}
-		if config.SameOrigin {
-			localServer, localPort, err := tellHostPort(req.Host, req.TLS != nil)
-			if err != nil {
-				log.Access("session", "Request hostname parsing error: %s", err)
-				return err
-			}
-			if originServer != localServer || originPort != localPort {
-				log.Access("session", "Same origin policy mismatch")
-				return fmt.Errorf("same origin policy violated")
-			}
-			if arrivedOverLoopback(req) && !isLoopbackHost(localServer) && !hostListed(localServer, config.AllowHosts) {
-				log.Access("session", "Host %q is not a loopback name, but the connection came over loopback; if a proxy on this machine forwards it, add it to --allowhost", localServer)
-				return fmt.Errorf("host is not a loopback name")
-			}
-		}
-		if config.AllowOrigins != nil {
-			if !matchOrigin(originServer, originPort, originParsed.Scheme, config.AllowOrigins) {
-				log.Access("session", "Origin is not listed in allowed list")
-				return fmt.Errorf("origin list matches were not found")
-			}
-		}
-	}
-	return nil
-}
-
-// arrivedOverLoopback reports whether the connection carrying req was made to
-// a loopback address. It is false when that is not known, and for a Unix
-// socket, which no browser can reach.
-func arrivedOverLoopback(req *http.Request) bool {
-	addr, ok := req.Context().Value(http.LocalAddrContextKey).(net.Addr)
-	if !ok {
-		return false
-	}
-	tcp, ok := addr.(*net.TCPAddr)
-	return ok && tcp.IP.IsLoopback()
-}
-
-// normalizeHost folds the spellings of one host together: letter case, a
-// trailing dot, and the brackets around an IPv6 literal.
-func normalizeHost(host string) string {
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	return strings.ToLower(strings.TrimSuffix(host, "."))
-}
-
-// isLoopbackHost reports whether host, a Host header without its port, can
-// only mean this machine: a loopback IP, localhost, or a name under it. The
-// localhost domain is reserved (RFC 6761 section 6.3), so unlike with any
-// other name, no attacker can own one and choose where it points.
-func isLoopbackHost(host string) bool {
-	host = normalizeHost(host)
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback()
-	}
-	return host == "localhost" || strings.HasSuffix(host, ".localhost")
-}
-
-// hostListed reports whether host is one of the operator's --allowhost names.
-func hostListed(host string, allowed []string) bool {
-	host = normalizeHost(host)
-	for _, a := range allowed {
-		if normalizeHost(a) == host {
-			return true
-		}
-	}
-	return false
 }
 
 func tellHostPort(host string, ssl bool) (server, port string, err error) {

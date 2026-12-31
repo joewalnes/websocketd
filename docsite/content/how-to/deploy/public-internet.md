@@ -17,7 +17,7 @@ If a reverse proxy fronts it, which is the usual arrangement, bind loopback so
 nothing else can reach it:
 
 ```sh
-websocketd --port=8080 --address=127.0.0.1 /opt/myapp/myscript.sh
+websocketd --port=8080 --address=127.0.0.1 --url=https://example.com /opt/myapp/myscript.sh
 ```
 
 See [nginx](/how-to/deploy/nginx/), [Apache](/how-to/deploy/apache/) or
@@ -36,25 +36,24 @@ a security group on AWS, a firewall rule on GCP, a network security group on
 Azure. An open host firewall alone is not enough. This is the usual cause of
 "it works when I curl it on the box, not from outside."
 
-## 3. Set an origin policy
+## 3. Say how clients reach it
 
-The default accepts upgrades from any origin, and websocketd prints a warning
-about it on every start. Browsers do not apply the same-origin policy to
-WebSocket connections, so any page in any browser that can reach your server
-can drive the commands it serves.
+websocketd answers only requests that reach it as `localhost`, by IP address,
+or by a name you gave it, and accepts WebSockets only from its own pages.
+Both are refused with `403 Forbidden` otherwise, so on a public name you have
+to configure this.
 
-Pick one:
+- `--url=https://example.com` is the address your users open. Usually this is
+  all you need, behind a proxy or not.
+- `--origin=https://app.example.net` as well, if the pages that connect are
+  served from another origin. It replaces the default, so list
+  `https://example.com` too if pages there connect.
+- `--allowedhost=ws.example.com` for each further name that reaches the server.
+- `--allowmissingorigin` if clients other than browsers connect. Most send no
+  `Origin`.
 
-- `--origin=https://example.com` names the origins you accept. Use this
-  behind a proxy.
-- `--sameorigin` requires the `Origin` to match the `Host` websocketd itself
-  received. Use this only when the browser reaches websocketd directly; it
-  rejects every upgrade behind a TLS-terminating proxy. See
-  [serving over wss://](/how-to/deploy/tls/).
-- `--anyorigin` keeps the permissive behaviour deliberately and silences the
-  warning.
-
-Why the default is permissive, and what an origin check is worth, is in
+If something is refused, websocketd says why and what to add on stderr. What
+these checks protect against is in
 [the security model](/understanding/security-model/).
 
 ## 4. Serve it over TLS

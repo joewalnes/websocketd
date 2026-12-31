@@ -24,7 +24,7 @@ export const options = {
 export default function () {
   const url = `ws://127.0.0.1:${__ENV.WS_PORT}/`;
 
-  const res = ws.connect(url, {}, function (socket) {
+  const res = ws.connect(url, { headers: { Origin: `http://127.0.0.1:${__ENV.WS_PORT}` } }, function (socket) {
     socket.on('open', () => {
       socket.setInterval(() => {
         socket.send(String(Date.now()));

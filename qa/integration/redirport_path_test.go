@@ -95,9 +95,6 @@ func startRedirectServer(t *testing.T) (mainPort, redirPort int, stderr *bytes.B
 		"--address=127.0.0.1",
 		"--redirport="+strconv.Itoa(redirPort),
 		"--loglevel=error",
-		// The redirect listener has nothing to do with origin policy; silencing
-		// the startup banner keeps the captured stderr readable when a case fails.
-		"--anyorigin",
 		testcmdBin, "echo")
 
 	var outBuf, errBuf bytes.Buffer
@@ -228,18 +225,24 @@ func TestRedirPortHostileTargets(t *testing.T) {
 
 	// Absolute-form and authority-form request targets carry a host of their
 	// own in r.URL. The Go server derives r.Host from the absolute form, so
-	// the redirect follows the client to the host it named - self-inflicted,
-	// and the same behaviour the plain Host header already has. What must not
-	// happen is the request-target host leaking into the path or the port
-	// surviving unrewritten.
+	// the redirect follows the client to the host it named, if that is one
+	// this server knows. What must not happen is the request-target host
+	// leaking into the path or the port surviving unrewritten.
 	t.Run("absolute form request target", func(t *testing.T) {
-		status, statusLine, loc := rawRedirect(t, redirPort, "GET http://other.example/zzz?k=v HTTP/1.1", hostHeader)
+		status, statusLine, loc := rawRedirect(t, redirPort, "GET http://localhost/zzz?k=v HTTP/1.1", hostHeader)
 		if status != http.StatusMovedPermanently {
 			t.Fatalf("got %q, want 301 - the test never reached its subject", statusLine)
 		}
-		want := fmt.Sprintf("http://other.example:%d/zzz?k=v", mainPort)
+		want := fmt.Sprintf("http://localhost:%d/zzz?k=v", mainPort)
 		if loc != want {
 			t.Errorf("absolute-form target\n  Location = %q\n      want = %q", loc, want)
+		}
+	})
+
+	t.Run("absolute form naming an unknown host", func(t *testing.T) {
+		status, statusLine, loc := rawRedirect(t, redirPort, "GET http://other.example/zzz HTTP/1.1", hostHeader)
+		if status != http.StatusForbidden || loc != "" {
+			t.Errorf("got %q to %q, want 403", statusLine, loc)
 		}
 	})
 

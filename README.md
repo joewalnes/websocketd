@@ -67,9 +67,9 @@ Now let's turn it into a WebSocket server:
 $ websocketd --port=8080 ./count.sh
 ```
 
-Finally, let's create a web-page to test it.
+Finally, let's create a web-page to test it, in a directory of its own.
 
-__count.html__:
+__public/count.html__:
 
 ```html
 <!DOCTYPE html>
@@ -81,7 +81,7 @@ __count.html__:
   }
 
   // setup websocket with callbacks
-  const ws = new WebSocket('ws://localhost:8080/');
+  const ws = new WebSocket('ws://' + location.host + '/');
   ws.onopen = () => {
     log('CONNECT');
   };
@@ -93,8 +93,20 @@ __count.html__:
   };
 </script>
 ```
-Open this page in your web-browser. It will even work if you open it directly
-from disk using a `file://` URL.
+Stop the server and start it again, now serving that directory too:
+
+```sh
+$ websocketd --port=8080 --staticdir=public ./count.sh
+```
+
+Then open `http://localhost:8080/count.html` in your web-browser.
+
+By default only pages served by websocketd itself can connect, so that other
+websites you visit cannot run your program. To let in pages from somewhere else,
+name them: `--origin=http://localhost:3000`. On a public host name, or behind a
+proxy, also say how clients reach the server: `--url=https://example.com`. When
+websocketd refuses a connection, it prints why and which flag would allow it.
+[More about this](https://websocketd.com/docs/understanding/security-model/).
 
 More Features
 -------------

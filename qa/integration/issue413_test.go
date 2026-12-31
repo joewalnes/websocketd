@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,7 +69,7 @@ func TestIssue413_MutualTLS(t *testing.T) {
 			Certificates: []tls.Certificate{clientCert},
 		},
 	}
-	conn, _, err := dialer.Dial("wss://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
+	conn, _, err := dialer.Dial("wss://127.0.0.1:"+strconv.Itoa(port)+"/", http.Header{"Origin": {"https://127.0.0.1:" + strconv.Itoa(port)}})
 	if err != nil {
 		t.Fatalf("mutual TLS with valid client cert should succeed: %v", err)
 	}
@@ -124,7 +125,7 @@ func TestIssue413_MutualTLSRejectsNoClientCert(t *testing.T) {
 			RootCAs: caCertPool,
 		},
 	}
-	_, _, err := dialer.Dial("wss://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
+	_, _, err := dialer.Dial("wss://127.0.0.1:"+strconv.Itoa(port)+"/", http.Header{"Origin": {"https://127.0.0.1:" + strconv.Itoa(port)}})
 	if err == nil {
 		t.Fatal("connection without client cert should be rejected with --sslca")
 	}

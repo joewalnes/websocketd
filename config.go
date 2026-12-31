@@ -135,34 +135,53 @@ func validateBinaryPassStderr(binary, passStderr bool) error {
 	return nil
 }
 
-// validateAnyOrigin checks that --anyorigin is not combined with an actual
-// origin policy. The flags say opposite things, and silently preferring one
-// would hide operator confusion.
-func validateAnyOrigin(anyOrigin, sameOrigin bool, allowOrigins []string) error {
-	if anyOrigin && (sameOrigin || allowOrigins != nil) {
-		return fmt.Errorf("--anyorigin means 'accept any origin' and cannot be combined with --sameorigin or --origin, which restrict it")
+// applyAccessFlags turns the flags that say who may connect into config. An
+// empty or invalid value is refused here: ignoring it would leave the operator
+// with a policy they did not ask for, or with nothing but 403s to work from.
+func applyAccessFlags(fv *cliflags.Set, config *libwebsocketd.Config) error {
+	config.SameOrigin = *fv.SameOrigin
+	config.AllowMissingOrigin = *fv.AllowMissingOrigin
+
+	for _, o := range splitList(fv.AllowOrigins) {
+		if o == "" {
+			return fmt.Errorf("--origin has an empty entry; name a page origin, like https://example.com")
+		}
+		if err := libwebsocketd.ValidateOriginEntry(o); err != nil {
+			return fmt.Errorf("--origin entry %q would never match: %s", o, err)
+		}
+		config.AllowOrigins = append(config.AllowOrigins, o)
+	}
+	// Only an explicit --sameorigin=false opens the server to every page.
+	config.AnyOrigin = fv.IsSet("sameorigin") && !*fv.SameOrigin && config.AllowOrigins == nil
+
+	if fv.IsSet("url") {
+		if err := libwebsocketd.ValidatePublicURL(*fv.URL); err != nil {
+			return fmt.Errorf("--url=%q is not a URL that clients could use: %s", *fv.URL, err)
+		}
+		config.PublicURL = *fv.URL
+	}
+	for _, h := range splitList(fv.AllowedHosts) {
+		if err := libwebsocketd.ValidateAllowedHost(h); err != nil {
+			return fmt.Errorf("--allowedhost entry %q cannot be used: %s", h, err)
+		}
+		config.AllowedHosts = append(config.AllowedHosts, h)
+	}
+	// A name given to --address is one the operator chose for this server.
+	for _, addr := range fv.Addrlist {
+		if addr != "*" && net.ParseIP(strings.Trim(addr, "[]")) == nil && libwebsocketd.ValidateAllowedHost(addr) == nil {
+			config.AllowedHosts = append(config.AllowedHosts, addr)
+		}
 	}
 	return nil
 }
 
-// parseAllowHosts parses --allowhost. The flag only widens --sameorigin, so
-// it is refused without it rather than silently doing nothing, and so is any
-// entry that is not a bare host and could therefore never match.
-func parseAllowHosts(list string, sameOrigin bool) ([]string, error) {
-	if list == "" {
-		return nil, nil
+// splitList splits every value of a repeatable flag at its commas.
+func splitList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		out = append(out, strings.Split(v, ",")...)
 	}
-	if !sameOrigin {
-		return nil, fmt.Errorf("--allowhost requires --sameorigin (it adds to the hosts that --sameorigin accepts over loopback)")
-	}
-	hosts := strings.Split(list, ",")
-	for _, h := range hosts {
-		isIP := net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")) != nil
-		if h == "" || (!isIP && strings.ContainsAny(h, ":/*[] ")) {
-			return nil, fmt.Errorf("--allowhost entry %q is not a plain host name or IP (leave out the scheme and port; wildcards are not supported)", h)
-		}
-	}
-	return hosts, nil
+	return out
 }
 
 // validateMaxFrameSize rejects negative --maxframesize values. The read
@@ -354,26 +373,7 @@ func parseCommandLine() *Config {
 	// Build parent environment
 	config.ParentEnv = buildParentEnv(*fv.PassEnv)
 
-	// Parse origins
-	if *fv.AllowOrigins != "" {
-		config.AllowOrigins = strings.Split(*fv.AllowOrigins, ",")
-		for _, o := range config.AllowOrigins {
-			if err := libwebsocketd.ValidateOriginEntry(o); err != nil {
-				exitWithError(fmt.Errorf("--origin entry %q would never match: %s", o, err))
-			}
-		}
-	}
-	config.SameOrigin = *fv.SameOrigin
-	config.AnyOrigin = *fv.AnyOrigin
-
-	allowHosts, err := parseAllowHosts(*fv.AllowHosts, *fv.SameOrigin)
-	if err != nil {
-		exitWithError(err)
-	}
-	config.AllowHosts = allowHosts
-
-	// Validate --anyorigin against actual origin policies
-	if err := validateAnyOrigin(*fv.AnyOrigin, *fv.SameOrigin, config.AllowOrigins); err != nil {
+	if err := applyAccessFlags(fv, &config); err != nil {
 		exitWithError(err)
 	}
 

@@ -22,7 +22,7 @@ WorkingDirectory=/opt/myapp
 ExecStart=/usr/local/bin/websocketd \
     --port=8080 \
     --address=127.0.0.1 \
-    --origin=https://example.com \
+    --url=https://example.com \
     /opt/myapp/myscript.sh
 Restart=on-failure
 RestartSec=2
@@ -55,9 +55,9 @@ and never to a file. systemd captures both into the journal, so `journalctl
 -u websocketd` is the log. There is no log path to configure and no log
 rotation to set up; the journal's own retention settings apply.
 
-The startup banner about origin policy goes to stderr, so it lands in the
-journal on every restart until you give websocketd an origin policy. The
-`--origin` in the unit above is what silences it.
+If websocketd refuses a page or a host name, the explanation goes to stderr, so
+it lands in the journal too. `--url` in the unit above is the address your users
+open.
 
 ## Running unprivileged, and what that costs you
 

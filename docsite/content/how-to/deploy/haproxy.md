@@ -12,8 +12,13 @@ are the timeouts, because HAProxy's defaults assume short HTTP requests.
 Run websocketd bound to loopback:
 
 ```sh
-websocketd --port=8080 --address=127.0.0.1 --origin=https://example.com /opt/myapp/myscript.sh
+websocketd --port=8080 --address=127.0.0.1 --url=https://example.com /opt/myapp/myscript.sh
 ```
+
+`--url` is the address browsers open. websocketd accepts its own pages and its
+own name, and behind a proxy it cannot tell what those are. Until you have set
+up TLS, write `http://example.com`. If your pages are on another origin, add it
+with [`--origin`](/reference/cli-flags/).
 
 Then configure HAProxy:
 
@@ -56,7 +61,7 @@ connection from ever falling silent by starting websocketd with `--pingms`
 below the tunnel timeout:
 
 ```sh
-websocketd --port=8080 --address=127.0.0.1 --pingms=30000 /opt/myapp/myscript.sh
+websocketd --port=8080 --address=127.0.0.1 --url=https://example.com --pingms=30000 /opt/myapp/myscript.sh
 ```
 
 websocketd then sends a WebSocket ping at that interval, which is traffic
@@ -88,7 +93,7 @@ you run it with `--dir`, where the path selects which script runs. See
 Add `bind *:443 ssl crt /etc/haproxy/certs/example.com.pem` to the frontend.
 The ACLs, the backends and the timeouts are unchanged, and websocketd keeps
 speaking plain HTTP on loopback. See [serving over wss://](/how-to/deploy/tls/)
-for the origin-policy trap that arrangement creates.
+for what `--url` does there.
 
 ## Next
 

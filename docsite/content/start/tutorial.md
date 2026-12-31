@@ -62,25 +62,21 @@ WebSocket is, and nothing about it is going to change.
 ## 2. Wrap it with websocketd
 
 ```sh
-websocketd --port=8080 --sameorigin ./count.sh
+websocketd --port=8080 ./count.sh
 ```
 
-The server starts and prints two lines:
+The server starts and prints three lines:
 
 ```
 Sun, 06 Sep 2026 19:41:15 -0700 | INFO   | server     |  | Serving using application   : ./count.sh
-Sun, 06 Sep 2026 19:41:15 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://example-host.local:8080/
+Sun, 06 Sep 2026 19:41:15 -0700 | INFO   | server     |  | Accepting page origins      : from this server only, same-origin (default)
+Sun, 06 Sep 2026 19:41:15 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://localhost:8080/
 ```
 
-Your second line will name your own machine rather than
-`example-host.local`, which stands in for it throughout this page.
-
-`--sameorigin` allows a WebSocket connection only from a page served by
-this same host and port. Leave it out and `websocketd` accepts one from
-any page in any browser that can reach the port, and prints a long
-warning at startup saying so. Keep it on for the rest of this tutorial.
-[The security model](/understanding/security-model/) covers the other
-policies and when to reach for them.
+The second line says who may connect: only pages that this server serves
+itself. Any other website open in your browser can reach the port too, but
+gets refused. [The security model](/understanding/security-model/) covers why
+that matters and how to let other pages in.
 
 Now open **`http://localhost:8080/`** in your browser. You get this:
 
@@ -96,21 +92,6 @@ the browser, in its own log:
 Sun, 06 Sep 2026 19:41:16 -0700 | ACCESS | http       | url:'http://localhost:8080/' | NOT FOUND
 ```
 
-### The banner says a different hostname than you typed
-
-The startup line above says `ws://example-host.local:8080/`, but you
-opened `http://localhost:8080/`. Both reach the same server.
-
-`websocketd` looks up your machine's own network name to build that
-banner. It never prints `example-host.local`: that name is this page's
-stand-in for whatever your machine is called, and yours will read
-something else entirely.
-
-This tutorial says `localhost` everywhere, because `localhost` always
-resolves to your own machine no matter what network you are on. When the
-banner and this page disagree about the hostname, they are not in
-conflict. Use `localhost`.
-
 ### Flags go before the command, always
 
 `websocketd --port=8080 ./count.sh` works. `websocketd ./count.sh
@@ -120,7 +101,8 @@ after `./count.sh` is handed to `count.sh` as an argument instead:
 
 ```
 Sun, 06 Sep 2026 19:36:12 -0700 | INFO   | server     |  | Serving using application   : ./count.sh --port=9999
-Sun, 06 Sep 2026 19:36:12 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://example-host.local:80/
+Sun, 06 Sep 2026 19:36:12 -0700 | INFO   | server     |  | Accepting page origins      : from this server only, same-origin (default)
+Sun, 06 Sep 2026 19:36:12 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://localhost:80/
 ```
 
 Look at the first line. If a flag you typed shows up after your script
@@ -135,15 +117,16 @@ You have a WebSocket server, but nothing to talk to it with yet.
 **Ctrl+C** and start it again with `--devconsole`:
 
 ```sh
-websocketd --port=8080 --sameorigin --devconsole ./count.sh
+websocketd --port=8080 --devconsole ./count.sh
 ```
 
-There is a third startup line now:
+There is a fourth startup line now:
 
 ```
 Sun, 06 Sep 2026 19:38:40 -0700 | INFO   | server     |  | Serving using application   : ./count.sh
-Sun, 06 Sep 2026 19:38:40 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://example-host.local:8080/
-Sun, 06 Sep 2026 19:38:40 -0700 | INFO   | server     |  | Developer console enabled   : http://example-host.local:8080/
+Sun, 06 Sep 2026 19:38:40 -0700 | INFO   | server     |  | Accepting page origins      : from this server only, same-origin (default)
+Sun, 06 Sep 2026 19:38:40 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://localhost:8080/
+Sun, 06 Sep 2026 19:38:40 -0700 | INFO   | server     |  | Developer console enabled   : http://localhost:8080/
 ```
 
 Open **`http://localhost:8080/`** again. Instead of the 404 you get the
@@ -225,16 +208,17 @@ Create `public/count.html`:
 Start the server pointing at that directory:
 
 ```sh
-websocketd --port=8080 --sameorigin --staticdir=public ./count.sh
+websocketd --port=8080 --staticdir=public ./count.sh
 ```
 
-Four startup lines this time, including an `http://` one:
+Five startup lines this time, including an `http://` one:
 
 ```
 Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Serving using application   : ./count.sh
 Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Serving static content from : public
-Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://example-host.local:8080/
-Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Serving CGI or static files : http://example-host.local:8080/
+Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Accepting page origins      : from this server only, same-origin (default)
+Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Starting WebSocket server   : ws://localhost:8080/
+Sun, 06 Sep 2026 19:39:14 -0700 | INFO   | server     |  | Serving CGI or static files : http://localhost:8080/
 ```
 
 Open **`http://localhost:8080/count.html`**. The page shows `CONNECT`,
@@ -253,12 +237,15 @@ That is the whole thing working.
 
 Do not double-click `count.html`, and do not open it as a `file://` URL
 straight from the disk. A page loaded that way has no
-origin. Browsers send `Origin: null` for it, `--sameorigin` rejects the
-upgrade, and the page sits there having never connected:
+origin. Browsers send `Origin: null` for it, the server refuses the
+upgrade, and the page sits there having never connected. The server
+explains it on stderr:
 
 ```
-Sun, 06 Sep 2026 19:38:58 -0700 | ACCESS | session    | url:'http://localhost:8080/' id:'4f6bfb8c6295f37b' remote:'127.0.0.1' command:'./count.sh' origin:'file:' | Same origin policy mismatch
-Sun, 06 Sep 2026 19:38:58 -0700 | ACCESS | session    | url:'http://localhost:8080/' id:'4f6bfb8c6295f37b' remote:'127.0.0.1' command:'./count.sh' origin:'file:' | Unable to Upgrade: websocket: request origin not allowed by Upgrader.CheckOrigin
+websocketd refused a WebSocket connection (HTTP 403).
+  The page has no origin of its own (Origin: null). It was opened as a file, or is in a sandboxed frame, and any website can make a page like that.
+  Serve the page over HTTP instead. websocketd can do it:
+      --staticdir=DIR
 ```
 
 The browser gets a `403 Forbidden` for the upgrade, which is visible only
@@ -285,11 +272,8 @@ miss and slow to diagnose, and `location.host` removes it entirely.
   of your script.
 - Flags go before the command name. If a flag appears on the `Serving
   using application` line, it was swallowed as an argument.
-- Without an origin policy the server accepts connections from anywhere
-  and prints a warning saying so. `--sameorigin` is the right answer while
-  you are developing.
-- The startup banner names your machine's hostname. `localhost` reaches
-  the same server.
+- The server accepts connections from its own pages only. When it refuses
+  one, its output says why and which flag would allow it.
 - `--devconsole` and `--staticdir` are two ways to run the server, chosen
   per run. Together they exit with code 4.
 - Serve your page over `http://` and derive the socket URL from

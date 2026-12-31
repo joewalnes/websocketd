@@ -25,7 +25,7 @@ export default function () {
   const url = `ws://127.0.0.1:${__ENV.WS_PORT}/`;
   const start = Date.now();
 
-  const res = ws.connect(url, {}, function (socket) {
+  const res = ws.connect(url, { headers: { Origin: `http://127.0.0.1:${__ENV.WS_PORT}` } }, function (socket) {
     socket.on('open', () => {
       connectTime.add(Date.now() - start);
       socket.send('ping');
