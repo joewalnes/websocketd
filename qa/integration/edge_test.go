@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -201,8 +203,16 @@ func TestEDGE011_IgnoreStdinProcess(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		err := ws.conn.WriteMessage(websocket.TextMessage, []byte("ignored"))
 		if err != nil {
-			break // pipe full or connection closed, both acceptable
+			t.Fatalf("message %d: %v", i, err)
 		}
+	}
+
+	// The process is still running, so the session must stay open and silent.
+	// A closed connection here means the process died, not that it ignored us.
+	msg, err := ws.RecvTimeout(500 * time.Millisecond)
+	var netErr net.Error
+	if !errors.As(err, &netErr) || !netErr.Timeout() {
+		t.Fatalf("want an open, silent session, got message %q, error %v", msg, err)
 	}
 }
 

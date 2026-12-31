@@ -100,13 +100,13 @@ func main() {
 		}
 
 	case "ignore-stdin":
+		// Says it has started, then never reads stdin.
 		fmt.Println("started")
-		select {}
+		idle()
 
 	case "hang":
-		// Silent, and never reads stdin. A bare select{} would be reported as
-		// a deadlock by the Go runtime and exit at once, so sleep instead.
-		time.Sleep(10 * time.Minute)
+		// Silent, and never reads stdin.
+		idle()
 
 	case "chatty-hang":
 		// Never reads stdin, but keeps writing stdout.
@@ -187,4 +187,19 @@ func strArg(args []string, idx int, defaultVal string) string {
 		return defaultVal
 	}
 	return args[idx]
+}
+
+// idle does nothing until it is killed. A bare select{} would not do: the Go
+// runtime reports it as a deadlock and exits at once. Tests kill websocketd
+// without waiting for its sessions to end, so idle also returns when the
+// parent process goes away, or after ten minutes where that cannot be seen
+// (Windows).
+func idle() {
+	parent := os.Getppid()
+	if parent == 1 {
+		return // already orphaned: websocketd was killed while starting us
+	}
+	for end := time.Now().Add(10 * time.Minute); time.Now().Before(end) && os.Getppid() == parent; {
+		time.Sleep(50 * time.Millisecond)
+	}
 }
