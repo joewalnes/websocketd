@@ -81,6 +81,8 @@ func TestResolveAddresses(t *testing.T) {
 		{"single address", []string{"127.0.0.1"}, 8080, []string{"127.0.0.1:8080"}},
 		{"multiple addresses", []string{"127.0.0.1", "192.168.1.1"}, 9090, []string{"127.0.0.1:9090", "192.168.1.1:9090"}},
 		{"ipv6", []string{"[::1]"}, 8080, []string{"[::1]:8080"}},
+		{"ipv6 unbracketed", []string{"::1"}, 8080, []string{"[::1]:8080"}},
+		{"ipv6 full unbracketed", []string{"2001:db8::1"}, 9090, []string{"[2001:db8::1]:9090"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -439,6 +441,10 @@ func TestParseAllowHosts(t *testing.T) {
 		{"*.example.com", true, nil, true},            // no wildcards
 		{"example.com,", true, nil, true},             // empty entry
 		{"example.com, example.org", true, nil, true}, // a space is not a separator
+		{"[::1", true, nil, true},                     // unbalanced opening bracket
+		{"::1]", true, nil, true},                     // unbalanced closing bracket
+		{"[127.0.0.1", true, nil, true},               // unbalanced bracket around IPv4
+		{"[127.0.0.1]", true, nil, true},              // brackets are only for IPv6
 	}
 	for _, tt := range tests {
 		got, err := parseAllowHosts(tt.in, tt.sameOrigin)

@@ -33,6 +33,13 @@ Breaking changes — read before upgrading:
 
 Everything else:
 
+* Fix: `--address` now brackets unbracketed IPv6 literals (such as `::1`)
+  using `net.JoinHostPort` instead of building an invalid `::1:8080`
+  listen address.
+
+* Fix: `--allowhost` now rejects unbalanced brackets (such as `[::1`,
+  `::1]`, `[127.0.0.1`) and bracketed IPv4 addresses (`[127.0.0.1]`).
+
 * Security fix: a client could hold a --maxforks slot forever after
   disconnecting. If the wrapped program was not reading its stdin and the
   client had sent more than the pipe would hold (64 KB on most systems),
