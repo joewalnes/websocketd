@@ -73,8 +73,12 @@ func parseSocketMode(s string) (os.FileMode, error) {
 func resolveAddresses(addrlist []string, port int) []string {
 	if len(addrlist) > 0 {
 		addrs := make([]string, len(addrlist))
+		portStr := strconv.Itoa(port)
 		for i, addr := range addrlist {
-			addrs[i] = fmt.Sprintf("%s:%d", addr, port)
+			if strings.HasPrefix(addr, "[") && strings.HasSuffix(addr, "]") {
+				addr = addr[1 : len(addr)-1]
+			}
+			addrs[i] = net.JoinHostPort(addr, portStr)
 		}
 		return addrs
 	}
@@ -157,7 +161,13 @@ func parseAllowHosts(list string, sameOrigin bool) ([]string, error) {
 	}
 	hosts := strings.Split(list, ",")
 	for _, h := range hosts {
-		isIP := net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")) != nil
+		isIP := false
+		if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+			ip := net.ParseIP(h[1 : len(h)-1])
+			isIP = ip != nil && ip.To4() == nil
+		} else {
+			isIP = net.ParseIP(h) != nil
+		}
 		if h == "" || (!isIP && strings.ContainsAny(h, ":/*[] ")) {
 			return nil, fmt.Errorf("--allowhost entry %q is not a plain host name or IP (leave out the scheme and port; wildcards are not supported)", h)
 		}
